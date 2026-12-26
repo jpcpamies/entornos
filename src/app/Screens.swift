@@ -27,3 +27,23 @@ enum Screens {
         }
     }
 }
+
+enum Fit {
+    /// The nearest origin that keeps a window whole inside an area; a window too big for it keeps its top left corner in view.
+    static func origin(_ o: CGPoint, _ size: CGSize, in area: CGRect) -> CGPoint {
+        CGPoint(x: max(area.minX, min(o.x, area.maxX - size.width)),
+                y: min(area.maxY - size.height, max(o.y, area.minY)))
+    }
+
+    /// Where a helper goes to sit centred just under another app's window (given y down; the answer is y up),
+    /// or over its bottom edge when there is no room below.
+    static func origin(under window: CGRect, size: CGSize,
+                       screens: [(frame: CGRect, visible: CGRect)] = NSScreen.screens.map { ($0.frame, $0.visibleFrame) }) -> CGPoint {
+        guard let main = screens.first else { return .zero }
+        let flipped = CGRect(x: window.minX, y: main.frame.height - window.maxY, width: window.width, height: window.height)
+        let area = (screens.first { $0.frame.contains(CGPoint(x: flipped.midX, y: flipped.midY)) } ?? main).visible
+        var o = CGPoint(x: flipped.midX - size.width / 2, y: flipped.minY - size.height - 10)
+        if o.y < area.minY { o.y = flipped.minY + 14 }
+        return origin(o, size, in: area)
+    }
+}
