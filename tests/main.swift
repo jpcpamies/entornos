@@ -1,0 +1,89 @@
+// Checks the logic that needs no display: which tab is in use, and how a layout adapts to other monitors.
+// Run with scripts/test.sh
+import AppKit
+
+var failures = 0
+func check(_ ok: Bool, _ what: String) { print(ok ? "ok   " : "FAIL ", what); if !ok { failures += 1 } }
+func screen(_ id: String, _ kind: ScreenKind, _ w: CGFloat = 1920, _ h: CGFloat = 1080, desktops: Int = 3, main: Bool = false) -> Screen {
+    Screen(id: id, name: id, kind: kind, frame: CGRect(x: 0, y: 0, width: w, height: h), desktops: desktops, isMain: main)
+}
+let big = screen("BIG", .external, main: true), side = screen("SIDE", .external, desktops: 4), mac = screen("MAC", .builtin, 1352, 878)
+let pad = screen("PAD", .ipad, 1194, 834, desktops: 2), office = screen("OFFICE", .external, main: true), room = screen("ROOM", .external)
+let anyMonitor = Slot(id: "any-1", name: "Work", kind: .external, frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), desktops: 3, isMain: true)
+let full = Setup(name: "full", slots: [big, side, mac, pad].map(Slot.init)), noSide = Setup(name: "noSide", slots: [big, mac, pad].map(Slot.init))
+let work = Setup(name: "work", slots: [anyMonitor, Slot(mac)])
+let all = [full, noSide, work]
+func name(_ s: [Screen]) -> String? { Matcher.find(s, in: all)?.setup.name }
+
+check(name([big, side, mac, pad]) == "full", "all displays → full")
+check(name([pad, mac, side, big]) == "full", "the order does not matter")
+check(name([big, mac, pad]) == "noSide", "without the side monitor")
+check(name([big, side, mac]) == "full", "full without the iPad is still full")
+check(name([big, mac]) == "noSide", "noSide without the iPad is still noSide")
+check(name([mac, office]) == "work" && name([mac, room]) == "work", "any unknown monitor → work")
+check(name([mac, side]) == nil, "a home monitor is never the work one")
+check(name([mac]) == nil && name([mac, office, room]) == nil && name([]) == nil, "other combinations match nothing")
+check(Matcher.find([big, mac], in: all)?.missing.map(\.id) == ["ipad"], "the missing iPad is reported")
+
+func w(_ n: String, _ s: String, _ d: Int, _ k: Place.Kind = .fill) -> WindowSpec { WindowSpec(bundleID: n, appName: n, slot: s, desktop: d, place: Place(k)) }
+let layout = Layout(windows: [w("a", "SIDE", 1), w("b", "SIDE", 2), w("c", "SIDE", 3), w("d", "SIDE", 4), w("e", "BIG", 2, .left), w("f", "builtin", 2), w("g", "ipad", 1), w("h", "ipad", 2)],
+                    visible: ["SIDE": 4, "BIG": 2])
+let less = Planner.adapt(layout, from: full.slots, to: noSide.slots)
+func at(_ l: Layout, _ n: String) -> String { l.windows.first { $0.appName == n }.map { "\($0.slot)\($0.desktop)" } ?? "-" }
+check(less.windows.count == 8, "no window is lost without the side monitor")
+check(at(less, "e") == "BIG2" && at(less, "f") == "builtin2" && at(less, "g") == "ipad1", "what keeps its display does not move")
+check(Set(["a", "b", "c", "d"].map { at(less, $0) }) == ["BIG1", "BIG3", "builtin1", "builtin3"], "the rest take the empty desktops")
+check(less.visible == ["BIG": 2], "a display that is gone leaves no desktop to show")
+let office2 = Planner.adapt(layout, from: full.slots, to: work.slots)
+check(office2.windows.count == 8 && at(office2, "e") == "any-12", "at work the main window goes to the main monitor")
+check(office2.windows.allSatisfy { x in work.slots.contains { $0.id == x.slot && (1...$0.desktops).contains(x.desktop) } }, "every window lands on a desktop that exists")
+check(Planner.adapt(layout, from: full.slots, to: full.slots).windows.count == 8, "same monitors, same windows")
+
+let area = CGRect(x: -3114, y: 0, width: 1920, height: 1080)
+for k in [Place.Kind.fill, .left, .right] { check(Place(window: Place(k).frame(on: area, menuBar: 30), screen: area, menuBar: 30).kind == k, "\(k) is recognised") }
+let odd = CGRect(x: -2900, y: 150, width: 1000, height: 700)
+check(Place(window: odd, screen: area, menuBar: 30).frame(on: area, menuBar: 30) == odd, "any other rectangle comes back exactly")
+
+// Which page belongs to which browser window, when the two lists come from different places.
+func win(_ id: Int, _ title: String?, _ full: String? = nil) -> Win {
+    Win(id: id, pid: 1, bundleID: "com.google.Chrome", app: "Google Chrome", frame: .zero, space: 1, title: title, fullTitle: full)
+}
+let pages = [Content(id: 901, title: "Google", urls: ["g"], folder: nil), Content(id: 902, title: "Google Calendar - December", urls: ["c"], folder: nil)]
+let byServer = Engine.pair([win(1, "Google Calendar - December"), win(2, "Google")], pages)
+check(byServer[1]?.urls == ["c"] && byServer[2]?.urls == ["g"], "pages pair by the window's title")
+let byApp = Engine.pair([win(1, "Google Calendar - December - Google Chrome - Ana (Work)", "Google Calendar - December - Google Chrome - Ana (Work)"),
+                         win(2, "Google - Google Chrome - Ana", "Google - Google Chrome - Ana")], pages)
+check(byApp[1]?.urls == ["c"] && byApp[2]?.urls == ["g"], "and by the title the app gives, which adds browser and profile")
+let untitled = Engine.pair([win(1, nil), win(2, nil)], pages)
+check(untitled[1]?.urls == ["g"] && untitled[2]?.urls == ["c"], "with no titles, by order")
+check(Engine.pair([win(7, nil)], [Content(id: 7, title: "x", urls: [], folder: "/tmp/")])[7]?.folder == "/tmp/", "Finder windows pair by number")
+check(Engine.pair([win(1, "Other")], pages).isEmpty, "a window with another title gets no page")
+let same = CGRect(x: 0, y: 30, width: 1920, height: 1050), other = CGRect(x: 0, y: 30, width: 960, height: 1050)
+func page(_ id: Int, _ u: String, _ f: CGRect) -> Content { Content(id: id, title: u, urls: [u], folder: nil, frame: f) }
+func bare(_ id: Int, _ f: CGRect) -> Win { Win(id: id, pid: 1, bundleID: "com.google.Chrome", app: "Google Chrome", frame: f, space: 1, title: nil, fullTitle: nil) }
+let byFrame = Engine.pair([bare(1, same), bare(2, other)], [page(901, "a", other), page(902, "b", same)])
+check(byFrame[1]?.urls == ["b"] && byFrame[2]?.urls == ["a"], "with no titles, pages pair by the window's frame")
+var asked = 0
+let twins = Engine.pair([bare(1, same), bare(2, same)], [page(901, "a", same), page(902, "b", same)]) { c, among in asked += 1; return c.id == 901 ? 2 : among.first?.id }
+check(twins[2]?.urls == ["a"] && twins[1]?.urls == ["b"] && asked == 1, "windows with the same frame are told apart by asking, once")
+let people = [BrowserProfile(id: "P1", name: "Work"), BrowserProfile(id: "P2", name: "(Personal)"), BrowserProfile(id: "P3", name: "Home")]
+func prof(_ t: String) -> String? { Contents.profile(bundle: "com.google.Chrome", app: "Google Chrome", title: t, among: people) }
+check(prof("Mail - Google Chrome - Ana (Work)") == "P1" && prof("A - B - Google Chrome - Ana ((Personal))") == "P2" && prof("X - Google Chrome - Home") == "P3",
+      "the browser profile is read from the end of the title")
+check(prof("Mail - Google Chrome") == nil && prof("Mail - Google Chrome - Someone else") == nil, "and no profile is made up")
+let garbage = Data("{ not json".utf8)
+let aside = Disk.read(garbage) { _ in true }, stuck = Disk.read(garbage) { _ in false }
+check(aside.problem != nil && aside.writable && aside.library.setups.isEmpty, "an unreadable file is set aside and said so")
+check(stuck.problem != nil && !stuck.writable, "and if it cannot be set aside, nothing is written over it")
+let newer = Disk.read(Data(#"{"version":99,"setups":[],"environments":[]}"#.utf8)) { _ in true }
+check(newer.problem != nil && !newer.writable, "a file from a newer version is not written over")
+let zero = Disk.read(Data(#"{"version":1,"environments":[],"setups":[{"id":"s","name":"S","slots":[{"id":"builtin","name":"Mac","kind":"builtin","x":0,"y":0,"w":100,"h":100,"desktops":0,"isMain":true}]}]}"#.utf8)) { _ in true }
+check(zero.problem == nil && zero.library.setups.first?.slots.first?.desktops == 1, "a display never has zero desktops")
+check(Contents.isWeb("https://example.com/") && Contents.isWeb("about:blank") && !Contents.isWeb("--load-extension=/x") && !Contents.isWeb("-g"),
+      "only addresses travel to the browser, never options")
+
+let library = Library(setups: all, environments: [WorkEnvironment(name: "x", layouts: [full.id: layout])])
+let back = try! JSONDecoder().decode(Library.self, from: JSONEncoder().encode(library))
+check(back.setups == library.setups && back.environments == library.environments, "what is saved reads back the same")
+print(failures == 0 ? "all passed" : "\(failures) failed")
+exit(failures == 0 ? 0 : 1)
