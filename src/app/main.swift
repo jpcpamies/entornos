@@ -6,8 +6,10 @@
 //   Entornos --screens            connected displays and the setup they match.
 //   Entornos --capture            what is open, as a layout.
 //   Entornos --plan "Name"        what opening an environment would do, without doing it.
-//   Entornos --open "Name"        opens it from the terminal.
-//   Entornos --snapshot out.png   draws the window with made-up data (add --real for the saved data; never for docs).
+//   Entornos --open "Name"        opens it from the terminal. Both take --setup "Name"; otherwise, the detected one.
+//   Entornos --snapshot out.png   draws the window with made-up data (add --real for the saved data; never for docs;
+//                                 --guide for the three steps; --access-guide for the permission helper).
+//   Entornos --access-guide       shows the permission helper although the permission is there.
 //
 // Updates: Sparkle (Contents/Frameworks) reads the feed named in Info.plist at launch and once a day,
 // shows the new version and replaces the app. Off in snapshots and in the terminal helpers.
@@ -17,7 +19,12 @@ import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
     private var updater: SPUStandardUpdaterController?
+    private let access = AccessGuide()
     private var window: NSWindow!
+    private var spot = Spot.centre
+    private var settled = Date.distantPast      // until then, a change of size places the window again
+    private enum Spot { case centre, bottom }
+    private var home: NSScreen?
     private let snapshotPath: String?
     private let state: AppState
 
@@ -43,14 +50,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                                                           onUpdates: { [weak self] in self?.checkForUpdates() }))
         host.sizingOptions = [.preferredContentSize]
         window.contentViewController = host
+        let tryGuide = CommandLine.arguments.contains("--access-guide")
+        if tryGuide, snapshotPath != nil { window.contentViewController = NSHostingController(rootView: AccessGuideView().padding(20)) }
         if let snapshotPath { return snapshot(to: snapshotPath) }
+        state.askAccess = { [weak self] in self?.askAccess() }
         show()
+        if tryGuide { askAccess(keep: true) }
         ejectInstallerDisk()
         // Sparkle checks once a day on its own (Info.plist); this adds a quiet check at every launch.
         let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
         updater = controller
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             if controller.updater.automaticallyChecksForUpdates, self?.state.running == nil { controller.updater.checkForUpdatesInBackground() }
+        }
+    }
+
+    // MARK: permission
+
+    /// System Settings comes forward with the helper under it; the window steps back so as not to cover them.
+    private func askAccess(keep: Bool = false) {
+        window.level = .normal
+        access.show(keep: keep) { [weak self] granted in
+            guard let self else { return }
+            self.window.level = .floating
+            guard granted else { return }
+            self.state.accessGranted()
+            NSApp.activate(ignoringOtherApps: true)
+            self.window.makeKeyAndOrderFront(nil)
         }
     }
 
@@ -124,19 +150,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         guard state.running != nil else { return }
         window.collectionBehavior = [.canJoinAllSpaces, .stationary]
         DispatchQueue.main.async {
-            guard let area = NSScreen.screens.first?.visibleFrame else { return }
-            self.window.layoutIfNeeded()
-            self.window.setFrameOrigin(NSPoint(x: area.midX - self.window.frame.width / 2, y: area.minY + 60))
+            if let main = NSScreen.screens.first { self.place(.bottom, on: main) }
         }
+    }
+
+    /// SwiftUI gives the window its size a moment after it is shown (it starts at zero), so placing it
+    /// once is not enough: it is placed again with every change of size until it settles.
+    private func place(_ spot: Spot, on screen: NSScreen) {
+        self.spot = spot
+        home = screen
+        settled = Date().addingTimeInterval(1)
+        if let view = window.contentViewController?.view {
+            view.layoutSubtreeIfNeeded()
+            if view.fittingSize.width > 1 { window.setContentSize(view.fittingSize) }
+        }
+        moveToSpot()
+    }
+
+    private func moveToSpot() {
+        guard let area = home?.visibleFrame else { return }
+        let size = window.frame.size
+        let y = spot == .centre ? area.midY - size.height / 2 : area.minY + 60
+        window.setFrameOrigin(Fit.origin(NSPoint(x: area.midX - size.width / 2, y: y), size, in: area))
+    }
+
+    /// Later changes of size (a notice, the guide) keep the window where the user left it, but whole.
+    func windowDidResize(_ n: Notification) {
+        guard snapshotPath == nil else { return }
+        if Date() < settled { return moveToSpot() }
+        guard let area = window.screen?.visibleFrame else { return }
+        window.setFrameOrigin(Fit.origin(window.frame.origin, window.frame.size, in: area))
     }
 
     /// Centred on the display that holds the pointer, i.e. where the Dock was clicked.
     private func show() {
         state.refresh()
-        window.layoutIfNeeded()
         let mouse = NSEvent.mouseLocation
-        let area = (NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.screens.first)?.visibleFrame ?? .zero
-        window.setFrameOrigin(NSPoint(x: area.midX - window.frame.width / 2, y: area.midY - window.frame.height / 2))
+        if let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.screens.first { place(.centre, on: screen) }
         window.level = .floating
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
@@ -209,11 +259,12 @@ func runHelper(_ a: [String]) -> Bool {
     }
     guard let name = value("--open") ?? value("--plan") else { return false }
     let state = AppState(), dry = a.contains("--plan")
-    guard let e = state.library.environments.first(where: { $0.name == name }), let active = state.active else { print("no such environment, or unknown displays"); exit(1) }
-    state.environmentID = e.id; state.setupID = active.setup.id
+    if let s = value("--setup") { state.setupID = state.setups.first { $0.name == s }?.id ?? "" }
+    guard let e = state.library.environments.first(where: { $0.name == name }), let match = state.match else { print("no such environment, or its displays are not connected"); exit(1) }
+    state.environmentID = e.id
     let layout = state.layout.layout, inset = Engine.topInset(), start = Date()
     DispatchQueue.global().async {
-        let r = Engine.open(layout, active, inset: inset, dryRun: dry, cancelled: { CGEventSource.keyState(.combinedSessionState, key: 53) }) { print(String(format: "%5.1fs ", Date().timeIntervalSince(start)) + $0) }
+        let r = Engine.open(layout, match, inset: inset, dryRun: dry, cancelled: { CGEventSource.keyState(.combinedSessionState, key: 53) }) { print(String(format: "%5.1fs ", Date().timeIntervalSince(start)) + $0) }
         if !dry { print("placed \(r.placed.count)/\(layout.windows.count)\(r.cancelled ? " (stopped)" : "")"); r.problems.forEach { print("!", $0) } }
         exit(0)
     }

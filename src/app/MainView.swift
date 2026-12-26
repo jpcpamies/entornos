@@ -41,8 +41,10 @@ struct MainView: View {
             sidebar.frame(width: 210)
             Divider()
             VStack(alignment: .leading, spacing: 14) {
+                header
+                if state.guide || state.environment == nil { guide }
                 tabs
-                MapView(state: state).frame(height: 330)
+                MapView(state: state).frame(height: 310)
                 if let n = state.notice { noticeView(n) }
                 footer
             }
@@ -50,6 +52,63 @@ struct MainView: View {
             .frame(width: 800)
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: what it is and the main action
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(state.environment?.name ?? "Crea tu primer entorno").font(.system(size: 20, weight: .semibold)).lineLimit(1)
+                Text(summary).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            if state.reading { ProgressView().controlSize(.small) }
+            if state.environment == nil {
+                bigButton("Grabar lo que tengo abierto…") { ask(.newCaptured) }.disabled(state.reading)
+            } else {
+                bigButton("Abrir", action: onOpen).disabled(state.match == nil || state.reading || state.layout.layout.windows.isEmpty)
+                    .help(state.match == nil ? "Conecta las pantallas de «\(state.setup?.name ?? "")» para abrirlo así" : "Abre las apps que falten y lleva cada ventana a su sitio. No cierra nada.")
+            }
+        }
+    }
+
+    private func bigButton(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(label).font(.system(size: 14, weight: .semibold)).padding(.horizontal, 12) }
+            .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).controlSize(.large).tint(accent)
+    }
+
+    private var summary: String {
+        guard state.environment != nil else { return "Un entorno es un conjunto de apps con cada ventana en su sitio." }
+        let l = state.layout, n = l.layout.windows.count, screens = Set(l.layout.windows.map(\.slot)).count
+        if n == 0 { return "Aún está vacío: coloca tus ventanas y pulsa «Grabar así», o añade apps con el «+» de cada escritorio." }
+        let what = "\(n) \(n == 1 ? "ventana" : "ventanas") en \(screens) \(screens == 1 ? "pantalla" : "pantallas")"
+        return l.suggested ? what + " · reparto propuesto, sin guardar" : what
+    }
+
+    private var guide: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 18) {
+                step(1, "Coloca", "Abre tus apps y deja cada ventana en la pantalla y el escritorio que quieras.")
+                step(2, "Graba", "Pulsa «Grabar así», abajo. El entorno recuerda qué hay abierto y dónde.")
+                step(3, "Abre", "Otro día, pulsa «Abrir» y todo vuelve a su sitio.")
+            }
+            if state.environment != nil {
+                HStack { Spacer(); Button("Entendido") { state.showGuide(false) }.controlSize(.small) }
+            }
+        }
+        .padding(12).background(RoundedRectangle(cornerRadius: 10).fill(accent.opacity(0.10)))
+    }
+
+    private func step(_ n: Int, _ title: String, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text("\(n)").font(.system(size: 12, weight: .bold)).foregroundStyle(.white).frame(width: 20, height: 20).background(Circle().fill(accent))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13, weight: .semibold))
+                Text(text).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: environments
@@ -82,19 +141,21 @@ struct MainView: View {
             }
             .frame(height: min(CGFloat(state.library.environments.count) * 34, 272))
             if state.library.environments.isEmpty {
-                Text("Aún no hay ninguno. Deja tus apps como las quieres y pulsa «Nuevo entorno».").font(.system(size: 12)).foregroundStyle(.secondary)
+                Text("Aún no hay ninguno.").font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 16)
             Menu {
-                Button("Así, como lo tengo ahora…") { ask(.newCaptured) }
+                Button("Con lo que tengo abierto ahora…") { ask(.newCaptured) }
                 Button("Vacío, y añado yo las apps…") { ask(.newEmpty) }
             } label: { Label("Nuevo entorno", systemImage: "plus") }
             .menuStyle(.borderlessButton).fixedSize().disabled(state.reading)
+            Button("Cómo funciona") { state.showGuide(!state.guide) }
+                .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(accent).focusable(false).padding(.top, 8)
             HStack(spacing: 4) {
                 Text("\(version) ·").foregroundStyle(.secondary)
                 Button("Buscar actualizaciones", action: onUpdates).buttonStyle(.plain).foregroundStyle(accent).focusable(false)
             }
-            .font(.system(size: 11)).lineLimit(1).fixedSize().padding(.top, 8)
+            .font(.system(size: 11)).lineLimit(1).fixedSize()
         }
         .padding(EdgeInsets(top: 8, leading: 14, bottom: 20, trailing: 14))
     }
@@ -103,6 +164,7 @@ struct MainView: View {
 
     private var tabs: some View {
         HStack(spacing: 6) {
+            Text("Pantallas").font(.system(size: 12)).foregroundStyle(.secondary).padding(.trailing, 4)
             ForEach(state.setups) { s in
                 let on = s.id == state.setupID, live = state.active?.setup.id == s.id
                 Button { state.setupID = s.id } label: {
@@ -115,7 +177,7 @@ struct MainView: View {
                     .background(Capsule().fill(on ? accent : Color.primary.opacity(0.07))).contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .help(live ? "Son los monitores conectados ahora" : "")
+                .help(live ? "Son las pantallas conectadas ahora" : "")
                 .contextMenu {
                     Button("Cambiar nombre…") { ask(.renameSetup(s.id), s.name) }
                     Button("Duplicar") { state.duplicateSetup(s.id) }
@@ -130,9 +192,10 @@ struct MainView: View {
     }
 
     private var caption: String {
-        guard state.isActive else { return "No conectada ahora" }
-        let missing = state.active?.missing.map(\.name) ?? []
-        return missing.isEmpty ? "Conectada ahora" : "Conectada, sin \(missing.joined(separator: ", "))"
+        func names(_ n: [String]) -> String { ListFormatter.localizedString(byJoining: n) }
+        guard let match = state.match else { return "No conectadas: falta \(names(state.absent.map(\.name)))" }
+        if !match.missing.isEmpty { return "Conectadas, sin \(names(match.missing.map(\.name)))" }
+        return state.unused.isEmpty ? "Conectadas ahora" : "No usa \(names(state.unused.map(\.name)))"
     }
 
     private func noticeView(_ n: AppState.Notice) -> some View {
@@ -142,7 +205,7 @@ struct MainView: View {
             Spacer()
             if n.canUndo { Button("Deshacer") { state.undoSave() }.controlSize(.small) }
             if n.needsAccess {
-                Button("Abrir Ajustes") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }.controlSize(.small)
+                Button("Dar permiso") { state.askAccess() }.controlSize(.small)
             }
         }
         .padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.05)))
@@ -151,26 +214,22 @@ struct MainView: View {
     private var footer: some View {
         HStack(spacing: 10) {
             if state.environment != nil {
-                if state.layout.suggested {
-                    Text("Reparto propuesto: arrastra lo que quieras cambiar.").font(.system(size: 12)).foregroundStyle(.secondary)
-                    Button("Dar por bueno") { state.editLayout { _ in } }.controlSize(.small)
-                } else {
-                    Text(state.isActive ? "Déjalo todo como lo quieres y pulsa «Así». O arrastra apps entre escritorios."
-                                        : "Arrastra apps entre escritorios. Clic en una para ajustarla; + para añadir.").font(.system(size: 12)).foregroundStyle(.secondary)
-                }
+                Text(hint).font(.system(size: 12)).foregroundStyle(.secondary)
                 Spacer()
-                if state.reading { ProgressView().controlSize(.small) }
-                if state.isActive {
-                    Button("Así") { state.saveAsIs() }.disabled(state.reading)
-                        .help("Graba lo que tienes abierto ahora como este entorno, para estos monitores")
+                if state.layout.suggested, !state.layout.layout.windows.isEmpty { Button("Guardar propuesta") { state.editLayout { _ in } } }
+                if state.match != nil {
+                    Button("Grabar así") { state.saveAsIs() }.disabled(state.reading)
+                        .help("Guarda en este entorno lo que tienes abierto ahora, tal como está. Se puede deshacer.")
                 }
-                Button(openLabel, action: onOpen).keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent).tint(accent).disabled(state.active == nil || state.layout.layout.windows.isEmpty)
-            } else { Spacer() }
+            }
         }
     }
 
-    private var openLabel: String { state.isActive ? "Abrir" : "Abrir en «\(state.active?.setup.name ?? "")»" }
+    private var hint: String {
+        if !state.unused.isEmpty { return "Con «\(state.setup?.name ?? "")» elegido se usan solo estas pantallas. Las demás no se tocan." }
+        if state.match != nil { return "¿Has cambiado algo de sitio? «Grabar así» guarda lo que tienes abierto ahora." }
+        return "Arrastra una app a otro escritorio, o haz clic en ella para ajustarla."
+    }
 
     // MARK: questions
 
@@ -200,9 +259,10 @@ struct MainView: View {
 /// Window background: the system's translucent material, like a native panel.
 struct Glass: NSViewRepresentable {
     static var flat = false     // a picture of the window cannot draw what is behind it
+    var material = NSVisualEffectView.Material.popover
     func makeNSView(context: Context) -> NSVisualEffectView {
         let v = NSVisualEffectView()
-        v.material = Glass.flat ? .windowBackground : .popover
+        v.material = Glass.flat ? .windowBackground : material
         v.blendingMode = Glass.flat ? .withinWindow : .behindWindow
         v.state = .active
         return v

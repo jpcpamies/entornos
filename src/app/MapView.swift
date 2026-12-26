@@ -47,7 +47,7 @@ private struct SlotView: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(accent.opacity(slot.isMain ? 0.26 : 0.12)))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(accent.opacity(slot.isMain ? 0.7 : 0.35)))
         .contextMenu {
-            if !state.isActive {
+            if state.match == nil {
                 Button("Un escritorio más") { change { $0.desktops += 1 } }
                 if slot.desktops > 1 { Button("Un escritorio menos") { change { $0.desktops -= 1 } } }
             }
@@ -79,12 +79,15 @@ private struct DesktopCell: View {
             Text("\(desktop)").font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary).padding(3)
             GeometryReader { geo in
                 let perRow = max(1, Int((geo.size.width + 3) / 29))
-                VStack(spacing: 3) {
-                    ForEach(Array(stride(from: 0, to: windows.count, by: perRow)), id: \.self) { i in
-                        HStack(spacing: 3) { ForEach(windows[i..<min(i + perRow, windows.count)]) { AppIcon(state: state, spec: $0) } }
+                if windows.count == 1 { NamedIcon(state: state, spec: windows[0], size: geo.size).frame(width: geo.size.width, height: geo.size.height) }
+                else {
+                    VStack(spacing: 3) {
+                        ForEach(Array(stride(from: 0, to: windows.count, by: perRow)), id: \.self) { i in
+                            HStack(spacing: 3) { ForEach(windows[i..<min(i + perRow, windows.count)]) { AppIcon(state: state, spec: $0) } }
+                        }
                     }
+                    .frame(width: geo.size.width, height: geo.size.height)
                 }
-                .frame(width: geo.size.width, height: geo.size.height)
             }
             .padding(EdgeInsets(top: 10, leading: 3, bottom: 3, trailing: 3))
             if hover || adding, state.environment != nil {
@@ -105,6 +108,24 @@ private struct DesktopCell: View {
             state.moveWindow(id, to: slot.id, desktop)
             return true
         } isTargeted: { target = $0 }
+    }
+}
+
+/// An app alone in its desktop has room for its name: beside the icon or under it.
+private struct NamedIcon: View {
+    @ObservedObject var state: AppState
+    let spec: WindowSpec
+    let size: CGSize
+
+    var body: some View {
+        if size.height >= 54 { VStack(spacing: 3) { AppIcon(state: state, spec: spec); name.multilineTextAlignment(.center) } }
+        else if size.width >= 80 { HStack(spacing: 5) { AppIcon(state: state, spec: spec); name } }
+        else { AppIcon(state: state, spec: spec) }
+    }
+    /// Browsers and the Finder say what they show; the rest, the app.
+    private var name: some View {
+        Text((Contents.isBrowser(spec.bundleID) || spec.bundleID == Contents.finder ? spec.title : nil) ?? spec.appName)
+            .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
     }
 }
 

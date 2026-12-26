@@ -17,6 +17,7 @@ final class AppState: ObservableObject {
     @Published var setupID: String = ""
     @Published var running: String?          // progress line while an environment opens
     @Published var notice: Notice?
+    @Published private(set) var guide: Bool          // the three steps, in view until dismissed
     @Published private(set) var reading = false      // while what is open is being read
     let persistent: Bool                     // false for made-up data: nothing is read from the Mac nor written
     private let writable: Bool               // false when the saved file could not be read: it is never written over
@@ -25,6 +26,7 @@ final class AppState: ObservableObject {
     private var escape: [Any] = []
     private var before: (environment: String, setup: String, layout: Layout?)?   // what «Así» replaced last
     private var observer: NSObjectProtocol?
+    var askAccess: () -> Void = {}           // shows how to give the Accessibility permission
 
     struct Notice: Equatable { var text: String; var isProblem: Bool; var needsAccess = false; var canUndo = false }
 
@@ -33,6 +35,7 @@ final class AppState: ObservableObject {
         library = loaded.library
         screens = Screens.connected()
         persistent = true
+        guide = !UserDefaults.standard.bool(forKey: "guideSeen")
         writable = loaded.writable
         detect()
         if let problem = loaded.problem { notice = Notice(text: problem, isProblem: true) }
@@ -50,13 +53,26 @@ final class AppState: ObservableObject {
     /// Made-up data for snapshots: nothing is read from the Mac nor written.
     init(demo library: Library, screens: [Screen]) {
         self.library = library; self.screens = screens; persistent = false; writable = false
+        guide = CommandLine.arguments.contains("--guide")
         environmentID = library.environments.first?.id
         detect()
     }
 
+    func showGuide(_ on: Bool) {
+        guide = on
+        if persistent { UserDefaults.standard.set(!on, forKey: "guideSeen") }
+    }
+
     // MARK: setups
 
+    /// The setup that fits what is connected, exactly.
     var active: Match? { Matcher.find(screens, in: setups) }
+    /// The tab in view, when its displays are connected. It rules: any other display is left alone.
+    var match: Match? { isActive ? active : setup.flatMap { Matcher.use($0, screens, in: setups) } }
+    /// Connected displays that the tab in view does not use.
+    var unused: [Screen] { match.map { m in screens.filter { s in !m.screens.values.contains { $0.id == s.id } } } ?? [] }
+    /// Monitors of the tab in view that are not connected.
+    var absent: [Slot] { setup?.slots.filter { slot in slot.kind != .ipad && !(slot.isAny ? screens.contains { $0.kind == .external } : screens.contains { Slot.id(for: $0) == slot.id }) } ?? [] }
     var setups: [Setup] { library.setups + (transient.map { [$0] } ?? []) }
     var setup: Setup? { setups.first { $0.id == setupID } }
     var isActive: Bool { active?.setup.id == setupID }
@@ -65,9 +81,9 @@ final class AppState: ObservableObject {
     /// The displays of a tab; the one in use shows the real number of desktops.
     var slots: [Slot] {
         guard let setup else { return [] }
-        guard isActive, let active else { return setup.slots }
+        guard let match else { return setup.slots }
         return setup.slots.map { slot in
-            guard let s = active.screens[slot.id] else { return slot }
+            guard let s = match.screens[slot.id] else { return slot }
             var live = Slot(id: slot.id, name: slot.name, kind: slot.kind, frame: s.frame, desktops: s.desktops, isMain: s.isMain)
             if slot.isAny { live.name = s.name }
             return live
@@ -168,7 +184,7 @@ final class AppState: ObservableObject {
             environmentID = e.id
             return
         }
-        capture { [self] layout, problems in
+        capture({ self.active }) { [self] _, layout, problems, _ in
             keepTransient()
             var e = WorkEnvironment(name: name)
             if let id = active?.setup.id { e.layouts[id] = layout; setupID = id }
@@ -181,16 +197,16 @@ final class AppState: ObservableObject {
     /// «Así»: what is open right now becomes this environment's layout for the connected monitors.
     func saveAsIs() {
         guard let id = environmentID else { return }
-        capture { [self] layout, problems in
-            guard let active, environment?.id == id else {
-                notice = Notice(text: "No he grabado nada: el entorno elegido ha cambiado mientras leía. Vuelve a pulsar «Así».", isProblem: true)
+        capture({ self.match }) { [self] used, layout, problems, outside in
+            guard environment?.id == id, setupID == used.setup.id else {
+                notice = Notice(text: "No he grabado nada: el entorno o las pantallas elegidas han cambiado mientras leía. Vuelve a pulsar «Grabar así».", isProblem: true)
                 return
             }
             keepTransient()
-            setupID = active.setup.id
-            before = (id, active.setup.id, environment?.layouts[active.setup.id])
+            before = (id, used.setup.id, environment?.layouts[used.setup.id])
             editLayout { $0 = layout }
-            notice = Notice(text: (["Grabado así: \(layout.windows.count) ventanas en «\(active.setup.name)»."] + problems).joined(separator: "\n"),
+            notice = Notice(text: (["Grabado así: \(layout.windows.count) ventanas en «\(used.setup.name)»."]
+                                    + (outside > 0 ? ["\(outside) en pantallas que «\(used.setup.name)» no usa se quedan fuera."] : []) + problems).joined(separator: "\n"),
                             isProblem: !problems.isEmpty, canUndo: true)
         }
     }
@@ -203,29 +219,30 @@ final class AppState: ObservableObject {
     }
 
     /// Reads what is open without holding the window: macOS may stop to ask for permission meanwhile.
-    private func capture(_ done: @escaping (Layout, [String]) -> Void) {
+    private func capture(_ which: () -> Match?, _ done: @escaping (Match, Layout, [String], Int) -> Void) {
         guard !reading, running == nil, hasAccess() else { return }
         screens = Screens.connected()
-        guard let active else { return }
+        guard let match = which() else { return }
         let inset = Engine.topInset()
         reading = true; notice = nil
         DispatchQueue.global(qos: .userInitiated).async {
-            let r = Engine.capture(active, inset: inset)
+            let r = Engine.capture(match, inset: inset)
             DispatchQueue.main.async {
                 self.reading = false
-                done(r.layout, r.problems)
+                done(match, r.layout, r.problems, r.outside)
             }
         }
     }
 
-    /// Moving windows and reading their titles needs Accessibility. Asks for it the first time.
+    /// Moving windows and reading their titles needs Accessibility: without it, the helper for giving it comes up.
     private func hasAccess() -> Bool {
         if AXIsProcessTrusted() { return true }
-        AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-        notice = Notice(text: "Entornos necesita el permiso de Accesibilidad para leer y colocar ventanas. Actívalo en Ajustes › Privacidad y seguridad › Accesibilidad y vuelve a pulsar. Si ya sale activado (pasa tras una actualización), quítala de la lista con «−» y añádela otra vez.",
-                        isProblem: true, needsAccess: true)
+        notice = Notice(text: "Entornos necesita el permiso de Accesibilidad para leer y colocar ventanas.", isProblem: true, needsAccess: true)
+        askAccess()
         return false
     }
+
+    func accessGranted() { notice = Notice(text: "Permiso concedido. Ya puedes abrir y grabar entornos.", isProblem: false) }
 
     func renameEnvironment(_ id: String, _ name: String) { edit { l in if let i = l.environments.firstIndex(where: { $0.id == id }) { l.environments[i].name = name } } }
     func duplicateEnvironment(_ id: String) {
@@ -250,12 +267,11 @@ final class AppState: ObservableObject {
     func open(finished: @escaping (Outcome) -> Void = { _ in }) {
         guard running == nil, !reading else { return }
         refresh()
-        guard let active, environment != nil, hasAccess() else { return }
+        guard let match, environment != nil, hasAccess() else { return }
         guard WindowServer.shortcut(right: true) != nil, WindowServer.shortcut(right: false) != nil else {
             notice = Notice(text: "Activa «Moverse un espacio a la izquierda/derecha» en Ajustes › Teclado › Funciones rápidas › Mission Control.", isProblem: true)
             return
         }
-        setupID = active.setup.id
         let layout = self.layout.layout, inset = Engine.topInset()
         if persistent { UserDefaults.standard.set(environmentID, forKey: "lastEnvironment") }
         stop.set(false); notice = nil; running = "Preparando…"
@@ -269,7 +285,7 @@ final class AppState: ObservableObject {
         watch.setEventHandler { if CGEventSource.keyState(.combinedSessionState, key: 53) { stop.set(true) } }
         watch.resume()
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            let result = Engine.open(layout, active, inset: inset,
+            let result = Engine.open(layout, match, inset: inset,
                                      cancelled: { stop.isOn },
                                      report: { line in DispatchQueue.main.async { if self.running != nil { self.running = stop.isOn ? "Parando…" : line } } })
             DispatchQueue.main.async {
