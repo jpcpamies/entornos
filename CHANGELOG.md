@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## 0.1.2 — 2026-12-26
+
+- Colocar las ventanas es mucho más rápido: la app pasa una sola vez por cada escritorio y ya no espera entre un cambio y el siguiente. En la prueba, recolocar 10 ventanas en cuatro pantallas bajó de 28 s a 10 s.
+- La ventana tiene botón de minimizar, y ⌘M.
+- El Finder reabre cada ventana en su carpeta, también en discos externos. Antes podía abrir una ventana suelta sin la carpeta.
+
 ## 0.1.1 — 2026-12-26
 
 - La ventana se abre centrada y entera en la pantalla del puntero. Antes, la primera vez, salía desplazada hacia abajo y a la derecha.

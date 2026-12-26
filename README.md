@@ -96,6 +96,7 @@ macOS no ofrece una forma oficial de mover ventanas entre escritorios. Comprobad
 
 - Una app no puede enviar a otro escritorio las ventanas de otra: la llamada interna del sistema se ignora sin dar error.
 - El escritorio se cambia con la función rápida del sistema (⌃← y ⌃→), con el puntero en esa pantalla.
+- Una app solo entrega una ventana mientras su escritorio está a la vista, pero una ventana ya tomada se puede mover desde donde esté, y cae en el escritorio a la vista de la pantalla a la que va. Por eso la app pasa una vez por cada escritorio para tomar sus ventanas y otra para recibir las que van a él.
 - Una ventana viaja con su pantalla. Para cambiarla de escritorio dentro de una pantalla, la app la lleva a otra, cambia el escritorio y la trae de vuelta. Con una sola pantalla, la agarra por la barra de título mientras cambia el escritorio.
 - Las apps solo dan acceso a las ventanas de los escritorios que se ven, y los títulos de las demás exigen el permiso de grabar la pantalla. La app no lo pide: empareja cada ventana del navegador con sus pestañas por su posición y, si dos coinciden, moviendo una unos puntos y devolviéndola.
 
