@@ -1,9 +1,27 @@
 // Reads what is open into a layout, and opens a layout putting every window in its place.
 import AppKit
 
+/// Where the time of a run goes, by kind of step. Only kept when asked for, to tune the waits.
+final class Stopwatch {
+    private var totals: [String: (seconds: Double, times: Int)] = [:]
+    private let lock = NSLock()
+    func add(_ label: String, _ seconds: Double) { lock.lock(); totals[label, default: (0, 0)].seconds += seconds; totals[label]!.times += 1; lock.unlock() }
+    var summary: String {
+        totals.sorted { $0.value.seconds > $1.value.seconds }.map { String(format: "%6.1fs  %3d×  %@", $0.value.seconds, $0.value.times, $0.key) }.joined(separator: "\n")
+    }
+}
+
 struct Outcome { var placed: [String] = []; var problems: [String] = []; var cancelled = false }
 
 enum Engine {
+    static var watch: Stopwatch?
+    static func timed<T>(_ label: String, _ work: () -> T) -> T {
+        guard let watch else { return work() }
+        let start = Date()
+        defer { watch.add(label, Date().timeIntervalSince(start)) }
+        return work()
+    }
+
     /// Height kept free at the top of a display, measured from the main one.
     static func topInset() -> CGFloat {
         guard let main = NSScreen.screens.first else { return 24 }
@@ -107,6 +125,7 @@ enum Engine {
     static func open(_ saved: Layout, _ match: Match, inset: CGFloat, dryRun: Bool = false,
                      cancelled: @escaping () -> Bool, report: @escaping (String) -> Void) -> Outcome {
         var outcome = Outcome()
+        let began = Date()
         // An iPad that is not connected: its windows go to the displays that are.
         let live = match.screens.map { id, s in Slot(id: id, name: s.name, kind: s.kind, frame: s.frame, desktops: s.desktops, isMain: s.isMain) }
         let layout = match.missing.isEmpty ? saved : Planner.adapt(saved, from: match.setup.slots, to: live)
@@ -145,23 +164,24 @@ enum Engine {
             for (spec, win) in launch(bundle, missing, wasRunning: wasRunning.contains(bundle), taken: Set(chosen.values.map(\.id)), cancelled: cancelled) { chosen[spec] = win }
         }
 
-        // 2. Place them, display by display and desktop by desktop.
+        watch?.add("find and open the apps", Date().timeIntervalSince(began))
+        // 2. Place them.
         let pointer = CGEvent(source: nil)?.location
-        let order = layout.windows.sorted { ($0.slot, $0.desktop) < ($1.slot, $1.desktop) }
-        for spec in order {
-            if cancelled() { outcome.cancelled = true; break }
-            if blocked.contains(spec.bundleID) { continue }
-            let screen = match.screens[spec.slot]?.name ?? "?"
+        var jobs: [Job] = []
+        for spec in layout.windows.sorted(by: { ($0.slot, $0.desktop) < ($1.slot, $1.desktop) }) where !blocked.contains(spec.bundleID) {
             guard let win = chosen[spec.id] else {
                 outcome.problems.append("\(spec.appName): \(installed(spec.bundleID) ? "no ha abierto su ventana" : "no está instalada")"); continue }
             guard let goal = target(spec, match, inset) else { outcome.problems.append("\(spec.appName): falta su pantalla"); continue }
-            report("Colocando \(spec.appName) en \(screen), escritorio \(goal.space.desktop)…")
-            let problem = place(win, goal, cancelled)
-            if cancelled() { outcome.cancelled = true; break }
-            if let problem { outcome.problems.append("\(spec.appName): \(problem)") }
-            else if goal.space.desktop != spec.desktop {
-                outcome.problems.append("\(spec.appName): \(screen) no tiene escritorio \(spec.desktop); la he dejado en el \(goal.space.desktop)")
-            } else { outcome.placed.append(spec.appName) }
+            jobs.append(Job(spec: spec, win: win, goal: goal, screen: match.screens[spec.slot]?.name ?? "?", done: inPlace(win.id, goal)))
+        }
+        arrange(&jobs, cancelled: cancelled, report: report)
+        outcome.cancelled = cancelled()
+        for job in jobs {
+            if let problem = job.problem { if !outcome.cancelled { outcome.problems.append("\(job.spec.appName): \(problem)") } }
+            else if !job.done { continue }
+            else if job.goal.space.desktop != job.spec.desktop {
+                outcome.problems.append("\(job.spec.appName): \(job.screen) no tiene escritorio \(job.spec.desktop); la he dejado en el \(job.goal.space.desktop)")
+            } else { outcome.placed.append(job.spec.appName) }
         }
 
         // 3. Leave in view the desktops that were in view.
@@ -169,7 +189,7 @@ enum Engine {
             for (slot, desktop) in layout.visible {
                 guard let id = match.screens[slot]?.id,
                       let s = WindowServer.spaces().first(where: { $0.display == id && $0.desktop == desktop && $0.isDesktop }) else { continue }
-                _ = WindowServer.show(s.id)
+                _ = timed("back to the desktops in view", { WindowServer.show(s.id) })
             }
         }
         if let pointer { CGWarpMouseCursorPosition(pointer) }
@@ -177,6 +197,97 @@ enum Engine {
     }
 
     struct Goal { let space: Space; let frame: CGRect }
+    private struct Job {
+        let spec: WindowSpec, win: Win, goal: Goal, screen: String
+        var done: Bool
+        var handle: AXUIElement?
+        var problem: String?
+    }
+
+    /// The order to pass by some desktops of a display from the one in view: towards the nearest end first,
+    /// which is the shortest way past all of them.
+    static func sweep(_ positions: [Int], from here: Int) -> [Int] {
+        let sorted = Set(positions).sorted()
+        guard let low = sorted.first, let high = sorted.last else { return [] }
+        return abs(here - low) <= abs(here - high) ? sorted : sorted.reversed()
+    }
+
+    /// Puts every window on its desktop with as few changes of desktop as it takes. An app only hands over a
+    /// window while its desktop is in view, but once held the window can be moved from wherever it is, and it
+    /// lands on the desktop in view of the display it is sent to (checked on macOS 26.6). So each desktop is
+    /// visited once at most to take hold of its windows, and once to receive the ones that go there.
+    private static func arrange(_ jobs: inout [Job], cancelled: () -> Bool, report: (String) -> Void) {
+        func pending() -> [Int] { jobs.indices.filter { !jobs[$0].done && jobs[$0].problem == nil } }
+        func inView() -> [String: Int] { Dictionary(WindowServer.spaces().filter(\.isCurrent).map { ($0.display, $0.id) }, uniquingKeysWith: { a, _ in a }) }
+
+        /// Takes hold of the windows on the desktops in view, and moves the held ones whose desktop is in view.
+        func settle() {
+            let shown = inView()
+            for attempt in 0..<4 {      // an app may take a moment to list the windows of a desktop that has just come
+                var lists: [pid_t: [Int: AXUIElement]] = [:], missing = false
+                for i in pending() where jobs[i].handle == nil {
+                    if let s = WindowServer.space(of: jobs[i].win.id), !shown.values.contains(s) { continue }
+                    let pid = jobs[i].win.pid
+                    if lists[pid] == nil { lists[pid] = WindowServer.elements(of: pid) }
+                    jobs[i].handle = lists[pid]?[jobs[i].win.id]
+                    if jobs[i].handle == nil { missing = true }
+                }
+                if !missing { break }
+                if attempt < 3 { usleep(150_000) }
+            }
+            for i in pending() where jobs[i].handle != nil && shown[jobs[i].goal.space.display] == jobs[i].goal.space.id {
+                if cancelled() { return }
+                report("Colocando \(jobs[i].spec.appName) en \(jobs[i].screen), escritorio \(jobs[i].goal.space.desktop)…")
+                jobs[i].done = timed("move the window", { move(jobs[i].win, jobs[i].handle!, jobs[i].goal) })
+            }
+        }
+
+        /// Brings into view, display by display, the desktops that `wanted` still asks for.
+        func tour(_ label: String, _ wanted: () -> Set<Int>) {
+            let all = WindowServer.spaces(), first = wanted()
+            for (display, list) in Dictionary(grouping: all.filter { first.contains($0.id) }, by: \.display).sorted(by: { $0.key < $1.key }) {
+                guard let here = all.first(where: { $0.display == display && $0.isCurrent }) else { continue }
+                for position in sweep(list.map(\.position), from: here.position) {
+                    guard !cancelled(), let space = list.first(where: { $0.position == position }), wanted().contains(space.id) else { continue }
+                    if timed(label, { WindowServer.show(space.id, cancelled: cancelled) }) { settle() }
+                }
+            }
+        }
+
+        settle()            // what is in view needs no travelling
+        tour("visits to take hold of windows") { Set(pending().filter { jobs[$0].handle == nil }.compactMap { WindowServer.space(of: jobs[$0].win.id) }) }
+        tour("visits to deliver windows") { Set(pending().filter { jobs[$0].handle != nil }.map { jobs[$0].goal.space.id }) }
+        // Whatever is left gets the careful way, one by one: a single display, an app that was slow to answer.
+        for i in pending() {
+            if cancelled() { return }
+            report("Colocando \(jobs[i].spec.appName) en \(jobs[i].screen), escritorio \(jobs[i].goal.space.desktop)…")
+            if let problem = timed("one by one", { place(jobs[i].win, jobs[i].goal, cancelled) }) { jobs[i].problem = problem } else { jobs[i].done = true }
+        }
+    }
+
+    /// Moves a held window to its desktop, which is in view. False when it did not end there.
+    private static func move(_ win: Win, _ e: AXUIElement, _ goal: Goal) -> Bool {
+        WindowServer.unminimize(e)
+        if let now = WindowServer.space(of: win.id), now != goal.space.id {
+            let all = WindowServer.spaces()
+            if all.first(where: { $0.id == now })?.display == goal.space.display {
+                // Same display, another desktop: a window only changes desktop by leaving the display and coming back.
+                guard let aside = all.first(where: { $0.isCurrent && $0.isDesktop && $0.display != goal.space.display }),
+                      let b = WindowServer.bounds(of: aside.display) else { return false }
+                WindowServer.move(e, to: CGPoint(x: b.minX + 30, y: b.minY + 40))
+                guard wait(2, { false }, every: 0.03, { WindowServer.space(of: win.id) == aside.id ? true : nil }) != nil else { return false }
+            }
+        }
+        WindowServer.setFrame(e, goal.frame)
+        if wait(1, { false }, every: 0.03, { inPlace(win.id, goal) ? true : nil }) != nil { return true }
+        WindowServer.setFrame(e, goal.frame)
+        usleep(300_000)
+        if inPlace(win.id, goal) { return true }
+        // Right place, but the app does not accept that size (a minimum, a fixed window).
+        if WindowServer.space(of: win.id) == goal.space.id, let f = WindowServer.frame(of: win.id),
+           abs(f.minX - goal.frame.minX) < 40, abs(f.minY - goal.frame.minY) < 40 { return true }
+        return false
+    }
 
     private static func target(_ spec: WindowSpec, _ match: Match, _ inset: CGFloat) -> Goal? {
         guard let screen = match.screens[spec.slot] else { return nil }
@@ -258,9 +369,9 @@ enum Engine {
         return assign(specs, bundle, among: fresh().sorted { $0.frame.width * $0.frame.height > $1.frame.width * $1.frame.height }) ?? []
     }
 
-    private static func wait<T>(_ seconds: Double, _ cancelled: () -> Bool, _ test: () -> T?) -> T? {
+    private static func wait<T>(_ seconds: Double, _ cancelled: () -> Bool, every: Double = 0.15, _ test: () -> T?) -> T? {
         let until = Date().addingTimeInterval(seconds)
-        repeat { if let v = test() { return v }; usleep(150_000) } while Date() < until && !cancelled()
+        repeat { if let v = test() { return v }; usleep(UInt32(every * 1_000_000)) } while Date() < until && !cancelled()
         return nil
     }
 
@@ -270,8 +381,8 @@ enum Engine {
         for _ in 0..<3 {
             if cancelled() { return "parado" }
             guard let now = WindowServer.space(of: win.id) else { return "la ventana se ha cerrado" }
-            guard WindowServer.show(now, cancelled: cancelled) else { return "no he podido cambiar de escritorio" }
-            guard let e = wait(3, { false }, { WindowServer.element(for: win.id, pid: win.pid) }) else { continue }
+            guard timed("go to the window's desktop", { WindowServer.show(now, cancelled: cancelled) }) else { return "no he podido cambiar de escritorio" }
+            guard let e = timed("get hold of the window", { wait(3, { false }, { WindowServer.element(for: win.id, pid: win.pid) }) }) else { continue }
             WindowServer.unminimize(e)
             if now != goal.space.id {
                 let from = WindowServer.spaces().first { $0.id == now }?.display
@@ -280,15 +391,15 @@ enum Engine {
                     let others = WindowServer.spaces().filter { $0.isCurrent && $0.isDesktop && $0.display != from }
                     if let aside = others.first, let b = WindowServer.bounds(of: aside.display) {
                         WindowServer.move(e, to: CGPoint(x: b.minX + 30, y: b.minY + 40))
-                        guard wait(2, { false }, { WindowServer.space(of: win.id) == aside.id ? true : nil }) != nil else { continue }
+                        guard timed("step aside to another display", { wait(2, { false }, { WindowServer.space(of: win.id) == aside.id ? true : nil }) }) != nil else { continue }
                     } else {
                         guard drag(win, e, to: goal.space.id) else { continue }
                     }
                 }
-                guard WindowServer.show(goal.space.id, cancelled: cancelled) else { return "no he podido cambiar de escritorio" }
+                guard timed("go to the target desktop", { WindowServer.show(goal.space.id, cancelled: cancelled) }) else { return "no he podido cambiar de escritorio" }
             }
             WindowServer.setFrame(e, goal.frame)
-            if wait(1.5, { false }, { inPlace(win.id, goal) ? true : nil }) != nil { return nil }
+            if timed("set the frame and check", { wait(1.5, { false }, { inPlace(win.id, goal) ? true : nil }) }) != nil { return nil }
             WindowServer.setFrame(e, goal.frame)
             usleep(300_000)
             if inPlace(win.id, goal) { return nil }

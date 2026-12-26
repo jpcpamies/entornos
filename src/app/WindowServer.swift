@@ -183,12 +183,16 @@ enum WindowServer {
                 let centre = CGPoint(x: bounds.midX, y: bounds.midY)
                 CGWarpMouseCursorPosition(centre)
                 mouse(.mouseMoved, centre)
-                usleep(120_000)
+                usleep(30_000)
             }
+            let start = Date()
             press(keys)
+            // The change shows when the slide ends, some 0.6 s later, and a press right after it is obeyed:
+            // measured on macOS 26.6, where six steps in a row never missed with no wait at all.
             let until = Date().addingTimeInterval(1.5)
-            while Date() < until, spaces().first(where: { $0.display == goal.display && $0.isCurrent })?.id == now.id { usleep(40_000) }
-            usleep(400_000)     // let the slide finish: the next one is ignored otherwise
+            while Date() < until, spaces().first(where: { $0.display == goal.display && $0.isCurrent })?.id == now.id { usleep(20_000) }
+            usleep(50_000)
+            Engine.watch?.add("change of desktop", Date().timeIntervalSince(start))
         }
         return false
     }
