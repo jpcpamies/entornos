@@ -7,6 +7,7 @@
 //   Entornos --capture            what is open, as a layout.
 //   Entornos --plan "Name"        what opening an environment would do, without doing it.
 //   Entornos --open "Name"        opens it from the terminal. Both take --setup "Name"; otherwise, the detected one.
+//                                 With ENTORNOS_TRACE set, it ends with where the time went.
 //   Entornos --snapshot out.png   draws the window with made-up data (add --real for the saved data; never for docs;
 //                                 --guide for the three steps; --access-guide for the permission helper).
 //   Entornos --access-guide       shows the permission helper although the permission is there.
@@ -35,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func applicationDidFinishLaunching(_ n: Notification) {
         buildMenu()
-        window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = "Entornos"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -44,8 +45,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.level = .floating
         window.collectionBehavior = [.moveToActiveSpace]
         window.backgroundColor = .clear
-        window.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        window.standardWindowButton(.zoomButton)?.isHidden = true
         let host = NSHostingController(rootView: MainView(state: state, onOpen: { [weak self] in self?.open() },
                                                           onUpdates: { [weak self] in self?.checkForUpdates() }))
         host.sizingOptions = [.preferredContentSize]
@@ -189,6 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.screens.first { place(.centre, on: screen) }
         window.level = .floating
         NSApp.activate(ignoringOtherApps: true)
+        if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -209,6 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         app.addItem(withTitle: "Buscar actualizaciones…", action: #selector(checkForUpdates), keyEquivalent: "")
         app.addItem(withTitle: "Buscar actualizaciones automáticamente", action: #selector(toggleAutomaticUpdates), keyEquivalent: "")
         app.addItem(.separator())
+        app.addItem(withTitle: "Minimizar", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         app.addItem(withTitle: "Cerrar ventana", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         app.addItem(withTitle: "Salir de Entornos", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let edit = NSMenu(title: "Edición")     // names and pages are typed: copy and paste need their menu
@@ -263,8 +264,10 @@ func runHelper(_ a: [String]) -> Bool {
     guard let e = state.library.environments.first(where: { $0.name == name }), let match = state.match else { print("no such environment, or its displays are not connected"); exit(1) }
     state.environmentID = e.id
     let layout = state.layout.layout, inset = Engine.topInset(), start = Date()
+    if ProcessInfo.processInfo.environment["ENTORNOS_TRACE"] != nil { Engine.watch = Stopwatch() }
     DispatchQueue.global().async {
         let r = Engine.open(layout, match, inset: inset, dryRun: dry, cancelled: { CGEventSource.keyState(.combinedSessionState, key: 53) }) { print(String(format: "%5.1fs ", Date().timeIntervalSince(start)) + $0) }
+        if let watch = Engine.watch { print(watch.summary) }
         if !dry { print("placed \(r.placed.count)/\(layout.windows.count)\(r.cancelled ? " (stopped)" : "")"); r.problems.forEach { print("!", $0) } }
         exit(0)
     }
