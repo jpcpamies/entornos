@@ -1,6 +1,10 @@
 build.noindex/
 dist/
 .DS_Store
+__pycache__/
+.dmgbuild/
+# Sparkle is downloaded by scripts/sparkle.sh, never committed.
+/vendor/
 .claude/
 # Real environments live in ~/Library/Application Support/Entornos, never here.
 *.local.json

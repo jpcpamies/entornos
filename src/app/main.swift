@@ -1,24 +1,29 @@
 // Entornos — opens a named set of apps with every window on its display and desktop.
 //
-// A click on the Dock icon shows the picker. Closing it quits: nothing stays running.
+// A click on the Dock icon shows the window. Closing it quits: nothing stays running.
 //
-// Development helpers:
-//   Entornos --screens            prints the connected displays and quits.
-//   Entornos --snapshot out.png   draws the picker with made-up displays into a PNG and quits.
+// Development helpers (they print and quit):
+//   Entornos --screens            connected displays and the setup they match.
+//   Entornos --capture            what is open, as a layout.
+//   Entornos --plan "Name"        what opening an environment would do, without doing it.
+//   Entornos --open "Name"        opens it from the terminal.
+//   Entornos --snapshot out.png   draws the window with made-up data (add --real for the saved data; never for docs).
+//
+// Updates: Sparkle (Contents/Frameworks) reads the feed named in Info.plist at launch and once a day,
+// shows the new version and replaces the app. Off in snapshots and in the terminal helpers.
 import AppKit
+import Sparkle
 import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
+    private var updater: SPUStandardUpdaterController?
     private var window: NSWindow!
     private let snapshotPath: String?
-    private let model: ScreenModel
+    private let state: AppState
 
     init(snapshotPath: String?) {
         self.snapshotPath = snapshotPath
-        model = ScreenModel(fixed: snapshotPath == nil ? nil : [
-            Screen(id: "A", name: "Monitor", frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), desktops: 3, isMain: true),
-            Screen(id: "B", name: "MacBook", frame: CGRect(x: 1920, y: 0, width: 1352, height: 878), desktops: 2, isMain: false),
-        ])
+        state = snapshotPath == nil || CommandLine.arguments.contains("--real") ? AppState() : Demo.state()
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -27,35 +32,120 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.title = "Entornos"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
+        window.delegate = self
         window.level = .floating
         window.collectionBehavior = [.moveToActiveSpace]
-        window.contentViewController = NSHostingController(rootView: PickerView(model: model))
+        window.backgroundColor = .clear
+        window.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        window.standardWindowButton(.zoomButton)?.isHidden = true
+        let host = NSHostingController(rootView: MainView(state: state, onOpen: { [weak self] in self?.open() },
+                                                          onUpdates: { [weak self] in self?.checkForUpdates() }))
+        host.sizingOptions = [.preferredContentSize]
+        window.contentViewController = host
         if let snapshotPath { return snapshot(to: snapshotPath) }
         show()
+        ejectInstallerDisk()
+        // Sparkle checks once a day on its own (Info.plist); this adds a quiet check at every launch.
+        let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
+        updater = controller
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            if controller.updater.automaticallyChecksForUpdates, self?.state.running == nil { controller.updater.checkForUpdatesInBackground() }
+        }
     }
 
-    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { show(); return false }
+    // MARK: updates
+
+    @objc private func checkForUpdates() { window.level = .normal; updater?.checkForUpdates(nil) }
+
+    /// No update window while windows are being placed: it would take the keyboard and the pointer.
+    func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
+        if state.running != nil { throw NSError(domain: "Entornos", code: 1, userInfo: [NSLocalizedDescriptionKey: "Entornos está colocando ventanas."]) }
+    }
+
+    // MARK: stopping
+
+    /// Closing or quitting half way would leave a window on the wrong display: ask the run to stop, and wait for it.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if state.running != nil { state.cancel(); return false }
+        return true
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if state.running != nil { state.cancel(); return .terminateCancel }
+        return .terminateNow
+    }
+    @objc private func toggleAutomaticUpdates() { updater?.updater.automaticallyChecksForUpdates.toggle() }
+
+    /// The window floats above every other: it stops doing so, or it would cover Sparkle's.
+    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState) {
+        window.level = .normal
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleAutomaticUpdates) {
+            item.state = updater?.updater.automaticallyChecksForUpdates == true ? .on : .off
+            return updater != nil
+        }
+        if item.action == #selector(checkForUpdates) { return updater != nil }
+        return true
+    }
+
+    /// Once the app runs from somewhere else the installer disk is no longer needed, and while it
+    /// stays mounted macOS lists the copy inside it as a second app. Sparkle's own mounts are hidden.
+    private func ejectInstallerDisk() {
+        let own = Bundle.main.bundleURL.resolvingSymlinksInPath().path
+        let name = Bundle.main.bundleURL.lastPathComponent
+        guard let id = Bundle.main.bundleIdentifier else { return }
+        DispatchQueue.global(qos: .utility).async {
+            let volumes = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: [.volumeIsReadOnlyKey], options: [.skipHiddenVolumes]) ?? []
+            for volume in volumes where volume.path.hasPrefix("/Volumes/") && !own.hasPrefix(volume.path + "/") {
+                guard (try? volume.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true,
+                      Bundle(url: volume.appendingPathComponent(name))?.bundleIdentifier == id else { continue }
+                try? NSWorkspace.shared.unmountAndEjectDevice(at: volume)
+            }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { if state.running == nil { show() }; return false }
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { snapshotPath == nil }
+    func applicationDidBecomeActive(_ n: Notification) { state.refresh() }
+
+    /// While windows are being placed the window stays in view on every desktop, at the bottom of the main display.
+    private func open() {
+        state.open { [weak self] result in
+            guard let self else { return }
+            self.window.collectionBehavior = [.moveToActiveSpace]
+            if !result.cancelled, result.problems.isEmpty {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if self.state.running == nil, self.state.notice?.isProblem != true { self.window.close() } }
+            }
+            DispatchQueue.main.async { self.show() }
+        }
+        guard state.running != nil else { return }
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary]
+        DispatchQueue.main.async {
+            guard let area = NSScreen.screens.first?.visibleFrame else { return }
+            self.window.layoutIfNeeded()
+            self.window.setFrameOrigin(NSPoint(x: area.midX - self.window.frame.width / 2, y: area.minY + 60))
+        }
+    }
 
     /// Centred on the display that holds the pointer, i.e. where the Dock was clicked.
     private func show() {
-        model.refresh()
+        state.refresh()
         window.layoutIfNeeded()
         let mouse = NSEvent.mouseLocation
         let area = (NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.screens.first)?.visibleFrame ?? .zero
         window.setFrameOrigin(NSPoint(x: area.midX - window.frame.width / 2, y: area.midY - window.frame.height / 2))
+        window.level = .floating
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
 
     private func snapshot(to path: String) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [self] in
+        window.appearance = NSAppearance(named: .aqua)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [self] in
             if let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-                window.appearance = NSAppearance(named: .aqua)
-                view.wantsLayer = true
-                view.layer?.backgroundColor = NSColor.white.cgColor
                 view.cacheDisplay(in: view.bounds, to: rep)
                 try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
             }
@@ -66,28 +156,80 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func buildMenu() {
         let app = NSMenu()
         app.addItem(withTitle: "Acerca de Entornos", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(withTitle: "Buscar actualizaciones…", action: #selector(checkForUpdates), keyEquivalent: "")
+        app.addItem(withTitle: "Buscar actualizaciones automáticamente", action: #selector(toggleAutomaticUpdates), keyEquivalent: "")
         app.addItem(.separator())
         app.addItem(withTitle: "Cerrar ventana", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         app.addItem(withTitle: "Salir de Entornos", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        let bar = NSMenu(), item = NSMenuItem()
-        item.submenu = app
-        bar.addItem(item)
+        let edit = NSMenu(title: "Edición")     // names and pages are typed: copy and paste need their menu
+        edit.addItem(withTitle: "Cortar", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copiar", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Pegar", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Seleccionar todo", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let bar = NSMenu()
+        for menu in [app, edit] { let item = NSMenuItem(); item.submenu = menu; bar.addItem(item) }
         NSApp.mainMenu = bar
     }
 }
 
-let arguments = CommandLine.arguments
-let app = NSApplication.shared
-if arguments.contains("--screens") {
-    let screens = Screens.connected()
-    for s in screens {
-        print("\(s.name)\t\(Int(s.frame.width))x\(Int(s.frame.height))\t\(s.desktops.map(String.init) ?? "?") desktops\(s.isMain ? "\tmain" : "")")
+enum Demo {
+    static func state() -> AppState {
+        let screens = [
+            Screen(id: "A", name: "Monitor", kind: .external, frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), desktops: 3, isMain: true),
+            Screen(id: "B", name: "MacBook", kind: .builtin, frame: CGRect(x: 1920, y: 202, width: 1352, height: 878), desktops: 2, isMain: false),
+        ]
+        let home = Setup(name: "Casa", slots: screens.map(Slot.init))
+        let travel = Setup(name: "Solo el Mac", slots: [Slot(screens[1])])
+        func w(_ id: String, _ name: String, _ slot: String, _ d: Int) -> WindowSpec { WindowSpec(bundleID: id, appName: name, slot: slot, desktop: d) }
+        let layout = Layout(windows: [w("com.apple.Safari", "Safari", "A", 1), w("com.apple.Notes", "Notas", "A", 2), w("com.apple.iCal", "Calendario", "A", 2),
+                                      w("com.apple.mail", "Mail", "A", 3), w("com.apple.finder", "Finder", "builtin", 1), w("com.apple.Music", "Música", "builtin", 2)])
+        return AppState(demo: Library(setups: [home, travel], environments: [
+            WorkEnvironment(name: "Escritura", layouts: [home.id: layout]), WorkEnvironment(name: "Reuniones"),
+        ]), screens: screens)
     }
-    exit(0)
 }
-var snapshotPath: String?
-if let i = arguments.firstIndex(of: "--snapshot"), i + 1 < arguments.count { snapshotPath = arguments[i + 1] }
-let delegate = AppDelegate(snapshotPath: snapshotPath)
-app.delegate = delegate
-app.setActivationPolicy(snapshotPath == nil ? .regular : .prohibited)
-app.run()
+
+/// The terminal helpers. Returns false when there is none to run.
+func runHelper(_ a: [String]) -> Bool {
+    func value(_ flag: String) -> String? { a.firstIndex(of: flag).flatMap { $0 + 1 < a.count ? a[$0 + 1] : nil } }
+    if a.contains("--screens") {
+        let screens = Screens.connected()
+        for s in screens { print("\(s.name)\t\(Int(s.frame.width))x\(Int(s.frame.height))\t\(s.desktops) desktops\(s.isMain ? "\tmain" : "")") }
+        print("setup: \(Matcher.find(screens, in: Disk.load().library.setups)?.setup.name ?? "none")")
+        exit(0)
+    }
+    if a.contains("--capture") {
+        let screens = Screens.connected()
+        let match = Matcher.find(screens, in: Disk.load().library.setups) ?? Match(setup: Setup(name: "now", slots: screens.map(Slot.init)),
+                                                                          screens: Dictionary(uniqueKeysWithValues: screens.map { (Slot.id(for: $0), $0) }), missing: [])
+        let r = Engine.capture(match, inset: Engine.topInset())
+        let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        print(String(decoding: try! e.encode(r.layout), as: UTF8.self)); r.problems.forEach { print("!", $0) }
+        exit(0)
+    }
+    guard let name = value("--open") ?? value("--plan") else { return false }
+    let state = AppState(), dry = a.contains("--plan")
+    guard let e = state.library.environments.first(where: { $0.name == name }), let active = state.active else { print("no such environment, or unknown displays"); exit(1) }
+    state.environmentID = e.id; state.setupID = active.setup.id
+    let layout = state.layout.layout, inset = Engine.topInset(), start = Date()
+    DispatchQueue.global().async {
+        let r = Engine.open(layout, active, inset: inset, dryRun: dry, cancelled: { CGEventSource.keyState(.combinedSessionState, key: 53) }) { print(String(format: "%5.1fs ", Date().timeIntervalSince(start)) + $0) }
+        if !dry { print("placed \(r.placed.count)/\(layout.windows.count)\(r.cancelled ? " (stopped)" : "")"); r.problems.forEach { print("!", $0) } }
+        exit(0)
+    }
+    return true
+}
+
+setvbuf(stdout, nil, _IOLBF, 0)
+let app = NSApplication.shared
+if runHelper(CommandLine.arguments) {
+    RunLoop.main.run()
+} else {
+    var snapshotPath: String?
+    if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count { snapshotPath = CommandLine.arguments[i + 1] }
+    Glass.flat = snapshotPath != nil
+    let delegate = AppDelegate(snapshotPath: snapshotPath)
+    app.delegate = delegate
+    app.setActivationPolicy(snapshotPath == nil ? .regular : .prohibited)
+    app.run()
+}
