@@ -24,6 +24,12 @@ check(name([mac, office]) == "work" && name([mac, room]) == "work", "any unknown
 check(name([mac, side]) == nil, "a home monitor is never the work one")
 check(name([mac]) == nil && name([mac, office, room]) == nil && name([]) == nil, "other combinations match nothing")
 check(Matcher.find([big, mac], in: all)?.missing.map(\.id) == ["ipad"], "the missing iPad is reported")
+func used(_ s: Setup, _ on: [Screen]) -> [String: String]? { Matcher.use(s, on, in: all)?.screens.mapValues(\.id) }
+check(used(noSide, [big, side, mac, pad]) == ["BIG": "BIG", "builtin": "MAC", "ipad": "PAD"], "picked by hand, noSide leaves the side monitor alone")
+check(used(noSide, [side, mac]) == nil && used(full, [big, mac, pad]) == nil, "a setup with a monitor missing cannot be used")
+check(used(work, [side, big, mac]) == ["any-1": "BIG", "builtin": "MAC"], "picked by hand, work takes the main monitor")
+check(used(work, [big, office, mac])?["any-1"] == "OFFICE", "and prefers one that no setup knows")
+check(used(work, [mac]) == nil, "work needs a monitor")
 
 func w(_ n: String, _ s: String, _ d: Int, _ k: Place.Kind = .fill) -> WindowSpec { WindowSpec(bundleID: n, appName: n, slot: s, desktop: d, place: Place(k)) }
 let layout = Layout(windows: [w("a", "SIDE", 1), w("b", "SIDE", 2), w("c", "SIDE", 3), w("d", "SIDE", 4), w("e", "BIG", 2, .left), w("f", "builtin", 2), w("g", "ipad", 1), w("h", "ipad", 2)],
@@ -85,5 +91,21 @@ check(Contents.isWeb("https://example.com/") && Contents.isWeb("about:blank") &&
 let library = Library(setups: all, environments: [WorkEnvironment(name: "x", layouts: [full.id: layout])])
 let back = try! JSONDecoder().decode(Library.self, from: JSONEncoder().encode(library))
 check(back.setups == library.setups && back.environments == library.environments, "what is saved reads back the same")
+
+// The window opens whole, also on a display with negative coordinates.
+let laptop = CGRect(x: -1272, y: -878, width: 1352, height: 849)
+func whole(_ o: CGPoint, _ s: CGSize) -> Bool { laptop.contains(CGRect(origin: Fit.origin(o, s, in: laptop), size: s)) }
+check(whole(CGPoint(x: -596, y: -900), CGSize(width: 1011, height: 470)) && whole(CGPoint(x: -3000, y: 500), CGSize(width: 1011, height: 470)), "a window half outside comes back whole")
+check(Fit.origin(CGPoint(x: -1100, y: -700), CGSize(width: 1011, height: 470), in: laptop) == CGPoint(x: -1100, y: -700), "a whole window is not moved")
+check(Fit.origin(.zero, CGSize(width: 2000, height: 1000), in: laptop) == CGPoint(x: -1272, y: -1029), "a window too big keeps its top left corner in view")
+
+// The permission helper goes under the window of System Settings, on its display.
+let two = [(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), visible: CGRect(x: 0, y: 0, width: 1920, height: 1050)),
+           (frame: CGRect(x: -1272, y: -878, width: 1352, height: 878), visible: CGRect(x: -1272, y: -878, width: 1352, height: 849))]
+let helper = CGSize(width: 400, height: 150)
+check(Fit.origin(under: CGRect(x: 500, y: 100, width: 900, height: 700), size: helper, screens: two) == CGPoint(x: 750, y: 120), "the helper sits centred under System Settings")
+check(Fit.origin(under: CGRect(x: 500, y: 100, width: 900, height: 950), size: helper, screens: two) == CGPoint(x: 750, y: 44), "with no room below it goes over the bottom edge")
+check(two[1].visible.contains(CGRect(origin: Fit.origin(under: CGRect(x: -1200, y: 1130, width: 900, height: 800), size: helper, screens: two), size: helper)), "on another display it stays whole on that display")
+
 print(failures == 0 ? "all passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)
