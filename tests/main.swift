@@ -99,6 +99,11 @@ check(whole(CGPoint(x: -596, y: -900), CGSize(width: 1011, height: 470)) && whol
 check(Fit.origin(CGPoint(x: -1100, y: -700), CGSize(width: 1011, height: 470), in: laptop) == CGPoint(x: -1100, y: -700), "a whole window is not moved")
 check(Fit.origin(.zero, CGSize(width: 2000, height: 1000), in: laptop) == CGPoint(x: -1272, y: -1029), "a window too big keeps its top left corner in view")
 
+// Passing by several desktops of a display takes the shortest way.
+check(Engine.sweep([0, 1, 2], from: 3) == [2, 1, 0] && Engine.sweep([1, 3], from: 0) == [1, 3], "from one end, straight to the other")
+check(Engine.sweep([0, 3], from: 1) == [0, 3] && Engine.sweep([0, 3], from: 2) == [3, 0], "from the middle, the nearest end first")
+check(Engine.sweep([2, 2], from: 2) == [2] && Engine.sweep([], from: 1).isEmpty, "one desktop is one visit, none is none")
+
 // The permission helper goes under the window of System Settings, on its display.
 let two = [(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), visible: CGRect(x: 0, y: 0, width: 1920, height: 1050)),
            (frame: CGRect(x: -1272, y: -878, width: 1352, height: 878), visible: CGRect(x: -1272, y: -878, width: 1352, height: 849))]
