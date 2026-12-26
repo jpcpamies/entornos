@@ -134,6 +134,21 @@ enum Matcher {
         }
         return best
     }
+
+    /// The displays for a setup picked by hand: more may be connected, and they are left alone. "Any other
+    /// monitor" prefers one that no setup knows, and then the main one. Nil when a monitor of the setup is not there.
+    static func use(_ setup: Setup, _ screens: [Screen], in setups: [Setup]) -> Match? {
+        let known = Set(setups.flatMap(\.slots).filter { !$0.isAny }.map(\.id))
+        var free = screens, taken: [String: Screen] = [:], missing: [Slot] = []
+        for slot in setup.slots.sorted(by: { !$0.isAny && $1.isAny }) {
+            let i = !slot.isAny ? free.firstIndex { Slot.id(for: $0) == slot.id }
+                : free.firstIndex { $0.kind == .external && !known.contains($0.id) }
+                ?? free.firstIndex { $0.kind == .external && $0.isMain } ?? free.firstIndex { $0.kind == .external }
+            if let i { taken[slot.id] = free.remove(at: i) } else { missing.append(slot) }
+        }
+        guard !taken.isEmpty, missing.allSatisfy({ $0.kind == .ipad }) else { return nil }
+        return Match(setup: setup, screens: taken, missing: missing)
+    }
 }
 
 // MARK: suggesting a layout for other monitors

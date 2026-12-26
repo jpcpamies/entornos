@@ -13,10 +13,11 @@ enum Engine {
 
     // MARK: capture
 
-    static func capture(_ match: Match, inset: CGFloat) -> (layout: Layout, problems: [String]) {
+    /// `outside` counts the windows on displays that the setup does not use: they are not part of the layout.
+    static func capture(_ match: Match, inset: CGFloat) -> (layout: Layout, problems: [String], outside: Int) {
         let spaces = Dictionary(uniqueKeysWithValues: WindowServer.spaces().map { ($0.id, $0) })
         let slotOf = Dictionary(uniqueKeysWithValues: match.screens.map { ($0.value.id, $0.key) })
-        var layout = Layout(), problems: [String] = []
+        var layout = Layout(), problems: [String] = [], outside = 0
         let all = WindowServer.windows()
         let profiles = browserProfiles(all)
         for (bundle, windows) in Dictionary(grouping: all, by: \.bundleID) {
@@ -24,10 +25,11 @@ enum Engine {
             if contents == nil { problems.append("\(windows[0].app): macOS no me deja leer qué tiene abierto") }
             let paired = pair(windows, contents ?? []) { identify(bundle, $0, among: $1) }
             for w in windows {
-                guard let space = spaces[w.space], let slot = slotOf[space.display], let screen = match.screens[slot] else { continue }
+                guard let space = spaces[w.space] else { continue }
                 let content = paired[w.id]
                 // A browser window with no content is private, or already closed and still listed.
                 if Contents.isBrowser(bundle), contents != nil, content == nil { continue }
+                guard let slot = slotOf[space.display], let screen = match.screens[slot] else { outside += 1; continue }
                 layout.windows.append(WindowSpec(bundleID: bundle, appName: w.app, slot: slot, desktop: space.desktop,
                                                  place: Place(window: w.frame, screen: screen.frame, menuBar: inset),
                                                  urls: content?.urls ?? [], profile: profiles[w.id],
@@ -36,7 +38,7 @@ enum Engine {
         }
         layout.windows.sort { ($0.slot, $0.desktop, $0.appName) < ($1.slot, $1.desktop, $1.appName) }
         for s in spaces.values where s.isCurrent && s.isDesktop { if let slot = slotOf[s.display] { layout.visible[slot] = s.desktop } }
-        return (layout, problems)
+        return (layout, problems, outside)
     }
 
     /// The profile of each browser window. It comes at the end of the title the app gives, and apps only give
