@@ -1,48 +1,153 @@
-<p align="center"><img src="docs/icon.png" width="160" alt="Icono de Entornos"></p>
+<p align="center">
+  <img src="docs/icon.png" width="160" alt="Icono de Entornos">
+</p>
 
-# Entornos
+<h1 align="center">Entornos</h1>
 
-App para Mac que abre de un clic un conjunto de apps con cada ventana en su pantalla y su escritorio.
+<p align="center">
+  Tu mesa de trabajo, de un clic.<br>
+  Abre un conjunto de apps con cada ventana en su pantalla, su escritorio y su sitio.
+</p>
 
-**Estado: en construcción.** De momento la app detecta las pantallas conectadas y los escritorios de cada una.
+<p align="center">
+  <a href="../../releases/latest"><b>⬇︎ Descargar la última versión</b></a>
+</p>
 
-<p align="center"><img src="docs/modal.png" width="460" alt="Ventana de Entornos con dos pantallas de ejemplo"></p>
+<p align="center">
+  <img src="docs/modal.png" width="880" alt="Ventana de Entornos: los entornos a la izquierda y, a la derecha, las pantallas con sus escritorios y las apps de cada uno">
+</p>
 
-<p align="center"><sub>La captura usa pantallas inventadas.</sub></p>
+<p align="center"><sub>La captura usa pantallas y entornos inventados.</sub></p>
 
-## Plan
+---
 
-- [x] 1. Base: la app en el Dock, con el modal y las pantallas detectadas.
-- [ ] 2. Guardar lo abierto como entorno con nombre.
-- [ ] 3. Abrir un entorno con las mismas pantallas.
-- [ ] 4. Abrirlo con menos pantallas y guardar esa otra distribución.
-- [ ] 5. Actualizar, renombrar y borrar entornos.
+## Qué hace
 
-## Cómo coloca las ventanas
+1. Deja tus apps como las quieres: cada ventana en su pantalla y en su escritorio.
+2. Abre Entornos y pulsa **Así**. Queda grabado con el nombre que le des.
+3. Otro día, abre Entornos, elige el entorno y pulsa **Abrir**. La app abre lo que falte y lleva cada ventana a su sitio.
 
-Comprobado en macOS 26.6.2 el 2026-12-26, con Chrome:
+- **Entornos con nombre.** Tantos como quieras: uno para escribir, otro para grabar, otro para reuniones.
+- **Monitores en pestañas.** Cada combinación de pantallas es una pestaña, y la conectada se detecta sola. Un entorno guarda un reparto por pestaña: el de casa con todos los monitores, el del portátil solo. Con una combinación nueva, la app propone un reparto y tú lo corriges.
+- **Reparto a mano.** El mapa dibuja cada pantalla con sus escritorios. Las apps se arrastran de un escritorio a otro; un clic en una ajusta su posición, las páginas y el perfil del navegador o la carpeta del Finder; el «+» de cada escritorio añade una app.
+- **No cierra nada.** Lo que ya está abierto se recoloca. Lo que no es del entorno se queda como está.
 
-- macOS no deja que una app mueva a otro escritorio las ventanas de otra: la llamada privada se ignora sin dar error.
-- Sí funciona saltar al escritorio (⌃← y ⌃→ con el puntero en esa pantalla) y abrir allí la ventana.
-- Una ventana ya abierta se lleva agarrándola por la barra de título mientras se salta. El arrastre tiene que ser gradual, y hay que comprobar que la ventana se ha movido antes de saltar.
-- Una ventana recién cerrada en un escritorio que no se ve puede seguir saliendo en la lista del sistema hasta que se visita ese escritorio.
+Mientras coloca las ventanas, la app usa el ratón y el teclado unos segundos: no los toques. **Esc** lo para, y también cerrar su ventana.
+
+## Qué reabre dentro de cada app
+
+| App | Qué recuerda |
+|---|---|
+| Chrome, Brave y Edge | Las pestañas de cada ventana y su perfil |
+| Finder | La carpeta de cada ventana |
+| Las demás | La ventana, con su pantalla, escritorio y posición. El contenido lo decide la propia app |
 
 ## Requisitos
 
-- macOS 13 o posterior. Probada solo en macOS 26.6.2.
-- Para compilarla, las herramientas de línea de comandos de Xcode.
+- macOS 13 Ventura o posterior, en Mac con Apple silicon o Intel. Probada solo en macOS 26.
+- Los escritorios tienen que existir: la app no los crea. Se añaden en Mission Control.
+- En **Ajustes del Sistema › Escritorio y Dock › Mission Control**, activado «Las pantallas tienen Spaces separados». Viene activado de serie.
+- En **Ajustes del Sistema › Teclado › Funciones rápidas de teclado › Mission Control**, activadas «Moverse un espacio a la izquierda» y «a la derecha». Vienen activadas de serie.
+- En **Ajustes del Sistema › Escritorio y Dock › Mission Control**, desactivado «Reordenar Spaces automáticamente según el uso más reciente». Si no, los escritorios cambian de orden.
+
+## Instalación
+
+1. Descarga `Entornos-<versión>.dmg` desde [Releases](../../releases/latest).
+2. Ábrelo y arrastra **Entornos** a la carpeta **Aplicaciones**.
+3. Abre la app. La primera vez, macOS muestra un aviso (ver abajo).
+
+### Primera apertura: aviso de macOS
+
+Entornos todavía no está firmada con un certificado de desarrollador de Apple, así que macOS la bloquea la primera vez:
+
+1. Intenta abrirla y pulsa **Aceptar** en el aviso. No pulses «Trasladar a la Papelera».
+2. Ve a **Ajustes del Sistema › Privacidad y seguridad** y baja hasta **Seguridad**.
+3. Junto al mensaje sobre «Entornos», pulsa **Abrir igualmente** y confirma con tu contraseña o Touch ID.
+
+A partir de ahí se abre con normalidad. La imagen de disco trae estos pasos en «Primeros pasos».
+
+### Permisos
+
+macOS los pide la primera vez que hacen falta:
+
+- **Accesibilidad**, para mover ventanas y cambiar de escritorio. Sin él la app no puede colocar nada.
+- **Automatización** del navegador y del Finder, para leer y reabrir sus pestañas y carpetas.
+
+La app no pide grabar la pantalla ni se conecta a internet, salvo para buscar actualizaciones.
+
+Al no estar firmada por Apple, macOS puede dejar de reconocer el permiso de Accesibilidad después de una actualización. Si «Abrir» lo vuelve a pedir, quita Entornos de la lista de Accesibilidad con el botón «−» y añádela otra vez.
+
+### Actualizaciones
+
+La app busca una versión nueva al abrirse y una vez al día, te la enseña y, si aceptas, la descarga, comprueba su firma y se sustituye sola. También a mano, en **Entornos › Buscar actualizaciones…** o en la esquina inferior de su ventana. La búsqueda automática se desactiva en ese mismo menú.
+
+## Límites
+
+- Si una pantalla tiene menos escritorios de los guardados, la ventana va al último y la app avisa.
+- No guarda ventanas a pantalla completa ni ventanas privadas del navegador.
+- Safari, Firefox y Arc se colocan, pero no se reabren sus pestañas.
+- Si una app tarda mucho en abrir su ventana, puede quedar sin colocar: vuelve a pulsar «Abrir».
+- Con varios perfiles en el navegador, la primera vez la app pasa un momento por los escritorios de sus ventanas para saber de qué perfil es cada una. Después lo recuerda.
+- Sin el permiso de Automatización de un navegador o del Finder, sus ventanas no se tocan y la app lo avisa.
+
+## Cómo coloca las ventanas
+
+macOS no ofrece una forma oficial de mover ventanas entre escritorios. Comprobado en macOS 26.6 el 2026-12-26:
+
+- Una app no puede enviar a otro escritorio las ventanas de otra: la llamada interna del sistema se ignora sin dar error.
+- El escritorio se cambia con la función rápida del sistema (⌃← y ⌃→), con el puntero en esa pantalla.
+- Una ventana viaja con su pantalla. Para cambiarla de escritorio dentro de una pantalla, la app la lleva a otra, cambia el escritorio y la trae de vuelta. Con una sola pantalla, la agarra por la barra de título mientras cambia el escritorio.
+- Las apps solo dan acceso a las ventanas de los escritorios que se ven, y los títulos de las demás exigen el permiso de grabar la pantalla. La app no lo pide: empareja cada ventana del navegador con sus pestañas por su posición y, si dos coinciden, moviendo una unos puntos y devolviéndola.
 
 ## Compilar
+
+Hace falta macOS 13 o posterior y las herramientas de línea de comandos de Xcode. No hay proyecto de Xcode. La primera vez, `scripts/sparkle.sh` descarga Sparkle y comprueba su huella.
 
 ```bash
 scripts/build.sh
 ```
 
-Compila, firma con el certificado local e instala en `/Applications`. Con `--no-install` solo compila.
+Compila `src/app/`, genera el icono con `src/icon.swift`, firma e instala en `/Applications/Entornos.app`. Con `--no-install` solo compila.
 
-- `Entornos --screens` escribe las pantallas conectadas.
-- `Entornos --snapshot salida.png` dibuja la ventana con pantallas inventadas.
+```bash
+scripts/test.sh
+```
 
-## Datos
+Comprueba la detección de la pestaña, el reparto en otros monitores y el emparejado de ventanas. No toca ventanas ni datos.
 
-Los entornos se guardarán en `~/Library/Application Support/Entornos/`, nunca en este repositorio.
+Para publicar una versión: sube el número en `src/Info.plist` (los dos campos, iguales), añade su sección en `CHANGELOG.md` y ejecuta `scripts/release.sh`. Deja en `dist/` la imagen de disco universal, su huella y `appcast.xml`, que se adjuntan a la Release `v<versión>`. La firma de las actualizaciones usa una clave privada que solo está en el llavero del autor.
+
+### Ayudas de terminal
+
+El ejecutable de dentro de la app acepta estas opciones. Escriben y terminan:
+
+- `--screens`: las pantallas conectadas y la pestaña que les corresponde.
+- `--capture`: lo que hay abierto, como reparto.
+- `--plan "Nombre"`: qué haría al abrir ese entorno, sin hacerlo.
+- `--open "Nombre"`: lo abre.
+- `--snapshot salida.png`: dibuja la ventana con datos inventados, sin tocar datos ni buscar actualizaciones.
+
+Con la variable `ENTORNOS_DATA` usan otra carpeta de datos.
+
+## Cómo está hecha
+
+- `src/app/`: la app, en Swift y SwiftUI, compilada con `swiftc`.
+  - `Screens.swift` y `WindowServer.swift`: pantallas, escritorios y ventanas.
+  - `Model.swift`: lo que se guarda, la detección de la pestaña y el reparto en otros monitores.
+  - `Contents.swift`: pestañas y perfiles del navegador, carpetas del Finder.
+  - `Engine.swift`: leer lo abierto y colocar cada ventana.
+  - `AppState.swift`, `MainView.swift`, `MapView.swift` y `main.swift`: la ventana y los menús.
+- `src/icon.swift`: dibuja el icono.
+- `src/dmg-background.swift` y `src/dmg-guide.html`: fondo y guía de la imagen de disco.
+- `scripts/`: compilar, probar y publicar.
+- `tests/`: las comprobaciones de la lógica.
+
+Los entornos se guardan en `~/Library/Application Support/Entornos/entornos.json`.
+
+## Dependencias
+
+- [Sparkle](https://sparkle-project.org) 2.11.0, licencia MIT, para las actualizaciones. La descarga `scripts/sparkle.sh` al compilar y su licencia va dentro de la app.
+
+## Licencia
+
+Software propietario: puedes descargar y usar la app; ver [LICENSE](LICENSE). No es un producto de Apple ni de Google ni está avalado por ellas.
