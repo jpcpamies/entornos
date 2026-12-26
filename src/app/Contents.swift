@@ -85,9 +85,11 @@ enum Contents {
             """, [bundle] + urls) != nil
         }
         if bundle == finder {
+            // The window is made on its folder in one go: giving it the folder afterwards fails ("cannot access
+            // the object", macOS 26.6) and leaves a stray window on the default place.
             return run("""
-            function run(a){const F=Application(a[0]);const w=F.FinderWindow().make();
-              if(a[1])w.target=Path(a[1]);return 'ok'}
+            function run(a){const F=Application(a[0]);
+              if(a[1])F.make({new:'finderWindow',to:Path(a[1])});else F.FinderWindow().make();return 'ok'}
             """, [bundle, folder ?? ""]) != nil
         }
         return false
