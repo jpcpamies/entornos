@@ -1,5 +1,14 @@
 # Registro de cambios
 
+## 0.1.1 — 2026-12-26
+
+- La ventana se abre centrada y entera en la pantalla del puntero. Antes, la primera vez, salía desplazada hacia abajo y a la derecha.
+- La ventana explica cómo se usa en tres pasos. Se cierran con «Entendido» y vuelven con «Cómo funciona».
+- «Abrir» pasa arriba, junto al nombre del entorno. «Así» se llama ahora «Grabar así».
+- La pestaña de pantallas que eliges es la que se usa, aunque haya más conectadas: «Abrir» y «Grabar así» no tocan las que no son suyas. Antes se abría siempre en la detectada.
+- Permiso de Accesibilidad: la app abre la lista en Ajustes del Sistema y pone debajo su ficha para arrastrarla. Vuelve sola cuando el permiso está dado.
+- El mapa muestra el nombre de la app, la página o la carpeta cuando hay una sola en el escritorio.
+
 ## 0.1.0 — 2026-12-26
 
 - Primera versión: app nativa para Mac con el aspecto de la familia.

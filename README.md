@@ -24,11 +24,11 @@
 ## Qué hace
 
 1. Deja tus apps como las quieres: cada ventana en su pantalla y en su escritorio.
-2. Abre Entornos y pulsa **Así**. Queda grabado con el nombre que le des.
+2. Abre Entornos y crea un entorno con lo que tienes abierto. Si luego cambias algo, **Grabar así** lo actualiza.
 3. Otro día, abre Entornos, elige el entorno y pulsa **Abrir**. La app abre lo que falte y lleva cada ventana a su sitio.
 
 - **Entornos con nombre.** Tantos como quieras: uno para escribir, otro para grabar, otro para reuniones.
-- **Monitores en pestañas.** Cada combinación de pantallas es una pestaña, y la conectada se detecta sola. Un entorno guarda un reparto por pestaña: el de casa con todos los monitores, el del portátil solo. Con una combinación nueva, la app propone un reparto y tú lo corriges.
+- **Monitores en pestañas.** Cada combinación de pantallas es una pestaña, y la conectada se detecta sola. Un entorno guarda un reparto por pestaña: el de casa con todos los monitores, el del portátil solo. Con una combinación nueva, la app propone un reparto y tú lo corriges. También puedes elegir otra pestaña: si sus pantallas están conectadas, el entorno se abre solo en ellas y las demás no se tocan.
 - **Reparto a mano.** El mapa dibuja cada pantalla con sus escritorios. Las apps se arrastran de un escritorio a otro; un clic en una ajusta su posición, las páginas y el perfil del navegador o la carpeta del Finder; el «+» de cada escritorio añade una app.
 - **No cierra nada.** Lo que ya está abierto se recoloca. Lo que no es del entorno se queda como está.
 
@@ -70,12 +70,12 @@ A partir de ahí se abre con normalidad. La imagen de disco trae estos pasos en 
 
 macOS los pide la primera vez que hacen falta:
 
-- **Accesibilidad**, para mover ventanas y cambiar de escritorio. Sin él la app no puede colocar nada.
+- **Accesibilidad**, para mover ventanas y cambiar de escritorio. Sin él la app no puede colocar nada. La app abre esa lista en Ajustes del Sistema y pone debajo su ficha: arrástrala a la lista y activa su interruptor.
 - **Automatización** del navegador y del Finder, para leer y reabrir sus pestañas y carpetas.
 
 La app no pide grabar la pantalla ni se conecta a internet, salvo para buscar actualizaciones.
 
-Al no estar firmada por Apple, macOS puede dejar de reconocer el permiso de Accesibilidad después de una actualización. Si «Abrir» lo vuelve a pedir, quita Entornos de la lista de Accesibilidad con el botón «−» y añádela otra vez.
+Al no estar firmada por Apple, macOS puede dejar de reconocer el permiso de Accesibilidad después de una actualización. Si «Abrir» lo vuelve a pedir, quita Entornos de la lista de Accesibilidad con el botón «−» y arrastra su ficha otra vez.
 
 ### Actualizaciones
 
@@ -124,7 +124,7 @@ El ejecutable de dentro de la app acepta estas opciones. Escriben y terminan:
 - `--screens`: las pantallas conectadas y la pestaña que les corresponde.
 - `--capture`: lo que hay abierto, como reparto.
 - `--plan "Nombre"`: qué haría al abrir ese entorno, sin hacerlo.
-- `--open "Nombre"`: lo abre.
+- `--open "Nombre"`: lo abre. Con `--setup "Pestaña"`, en esas pantallas; también vale para `--plan`.
 - `--snapshot salida.png`: dibuja la ventana con datos inventados, sin tocar datos ni buscar actualizaciones.
 
 Con la variable `ENTORNOS_DATA` usan otra carpeta de datos.
@@ -136,6 +136,7 @@ Con la variable `ENTORNOS_DATA` usan otra carpeta de datos.
   - `Model.swift`: lo que se guarda, la detección de la pestaña y el reparto en otros monitores.
   - `Contents.swift`: pestañas y perfiles del navegador, carpetas del Finder.
   - `Engine.swift`: leer lo abierto y colocar cada ventana.
+  - `Access.swift`: el ayudante para dar el permiso de Accesibilidad.
   - `AppState.swift`, `MainView.swift`, `MapView.swift` y `main.swift`: la ventana y los menús.
 - `src/icon.swift`: dibuja el icono.
 - `src/dmg-background.swift` y `src/dmg-guide.html`: fondo y guía de la imagen de disco.
