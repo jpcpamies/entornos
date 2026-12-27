@@ -17,7 +17,6 @@ final class AppState: ObservableObject {
     @Published var setupID: String = ""
     @Published var running: String?          // progress line while an environment opens
     @Published var notice: Notice?
-    @Published private(set) var guide = false   // the three steps, only when asked for
     @Published private(set) var reading = false      // while what is open is being read
     let persistent: Bool                     // false for made-up data: nothing is read from the Mac nor written
     private let writable: Bool               // false when the saved file could not be read: it is never written over
@@ -52,12 +51,9 @@ final class AppState: ObservableObject {
     /// Made-up data for snapshots: nothing is read from the Mac nor written.
     init(demo library: Library, screens: [Screen]) {
         self.library = library; self.screens = screens; persistent = false; writable = false
-        guide = CommandLine.arguments.contains("--guide")
         environmentID = library.environments.first?.id
         detect()
     }
-
-    func showGuide(_ on: Bool) { guide = on }
 
     // MARK: setups
 
@@ -163,6 +159,9 @@ final class AppState: ObservableObject {
         guard let other, let base = e.layouts[other.id] else { return (Layout(), false) }
         return (Planner.adapt(base, from: other.slots, to: present), true)
     }
+
+    /// Recorded before the app kept desktops, scenes and conversations: only recording again adds them.
+    var isOldRecording: Bool { match != nil && !layout.suggested && !layout.layout.windows.isEmpty && layout.layout.desktops == nil }
 
     func editLayout(_ change: (inout Layout) -> Void) {
         guard let id = environmentID, let setup else { return }

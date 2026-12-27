@@ -42,7 +42,6 @@ struct MainView: View {
             Divider()
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if state.guide { guide }
                 tabs
                 MapView(state: state).frame(height: 310)
                 if let n = state.notice { noticeView(n) }
@@ -86,29 +85,6 @@ struct MainView: View {
         return l.suggested ? what + " · reparto propuesto, sin guardar" : what
     }
 
-    private var guide: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 18) {
-                step(1, "Coloca", "Abre tus apps y deja cada ventana en la pantalla y el escritorio que quieras.")
-                step(2, "Graba", "Pulsa «Grabar entorno», abajo. El entorno recuerda qué hay abierto y dónde.")
-                step(3, "Abre", "Otro día, pulsa «Abrir» y todo vuelve a su sitio.")
-            }
-            HStack { Spacer(); Button("Entendido") { state.showGuide(false) }.controlSize(.small) }
-        }
-        .padding(12).background(RoundedRectangle(cornerRadius: 10).fill(accent.opacity(0.10)))
-    }
-
-    private func step(_ n: Int, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Text("\(n)").font(.system(size: 12, weight: .bold)).foregroundStyle(.white).frame(width: 20, height: 20).background(Circle().fill(accent))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .semibold))
-                Text(text).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     // MARK: environments
 
     private var sidebar: some View {
@@ -147,13 +123,11 @@ struct MainView: View {
                 Button("Vacío, y añado yo las apps…") { ask(.newEmpty) }
             } label: { Label("Nuevo entorno", systemImage: "plus") }
             .menuStyle(.borderlessButton).fixedSize().disabled(state.reading)
-            Button("Cómo funciona") { state.showGuide(!state.guide) }
-                .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(accent).focusable(false).padding(.top, 8)
             HStack(spacing: 4) {
                 Text("\(version) ·").foregroundStyle(.secondary)
                 Button("Buscar actualizaciones", action: onUpdates).buttonStyle(.plain).foregroundStyle(accent).focusable(false)
             }
-            .font(.system(size: 11)).lineLimit(1).fixedSize()
+            .font(.system(size: 11)).lineLimit(1).fixedSize().padding(.top, 8)
         }
         .padding(EdgeInsets(top: 8, leading: 14, bottom: 20, trailing: 14))
     }
@@ -212,7 +186,8 @@ struct MainView: View {
     private var footer: some View {
         HStack(spacing: 10) {
             if state.environment != nil {
-                Text(hint).font(.system(size: 12)).foregroundStyle(.secondary)
+                if state.isOldRecording { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                Text(hint).font(.system(size: 12)).foregroundStyle(state.isOldRecording ? .primary : .secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 if state.layout.suggested, !state.layout.layout.windows.isEmpty { Button("Guardar propuesta") { state.editLayout { _ in } } }
                 if state.match != nil {
@@ -224,6 +199,7 @@ struct MainView: View {
     }
 
     private var hint: String {
+        if state.isOldRecording { return "Esto se grabó con una versión anterior. Pulsa «Grabar entorno» para ponerlo al día: guardará también los escritorios, la escena de OBS y la conversación de Claude." }
         if !state.unused.isEmpty { return "Con «\(state.setup?.name ?? "")» elegido se usan solo estas pantallas. Las demás no se tocan." }
         if state.match != nil { return "¿Has cambiado algo de sitio? «Grabar entorno» guarda lo que tienes abierto ahora." }
         return "Arrastra una app a otro escritorio, o haz clic en ella para ajustarla."
