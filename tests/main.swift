@@ -52,6 +52,16 @@ check(Set(less2.windows.map { "\($0.slot)#\($0.desktop)" }).count == 8 && less2.
 let alone = Planner.adapt(counted, from: full.slots, to: [Slot(mac)])
 check(alone.windows.count == 8 && Set(alone.windows.map(\.desktop)).count == 8 && at(alone, "f") == "builtin2", "on the Mac alone, every window gets a desktop of its own")
 
+// The scene of OBS and the conversation of Claude.
+let obsLog = "07:20:49.834: Switched to scene 'A'\n07:21:52.585: User switched to scene 'It's B (2)'\n07:22:00.000: ==== Recording Start ====\n"
+check(Inside.scene(inLog: obsLog) == "It's B (2)" && Inside.scene(inLog: "nothing") == nil, "the scene is the last one in the log, with any name")
+check(Inside.isLive(log: obsLog) && !Inside.isLive(log: obsLog + "07:23:00.000: ==== Recording Stop ====\n"), "recording is seen from start to stop")
+check(Inside.isLive(log: "==== Virtual Camera Start =====") && !Inside.isLive(log: ""), "a virtual camera counts as live")
+check(Inside.link(for: "https://claude.ai/epitaxy/local_ab-12")?.absoluteString == "claude://code/continue?session=local_ab-12", "a code session has its link")
+check(Inside.link(for: "https://claude.ai/chat/ab-12")?.absoluteString == "claude://claude.ai/chat/ab-12", "a chat has its link")
+check(["https://claude.ai/new", "https://claude.ai/epitaxy", "https://claude.ai/settings/x", "https://evil.com/chat/a", "https://claude.ai/chat/a?q=x&b", "https://claude.ai/chat/a%26b", "claude://code/new?q=x"].filter { Inside.link(for: $0) != nil }
+      == ["https://claude.ai/chat/a?q=x&b"] && Inside.link(for: "https://claude.ai/chat/a?q=x&b")?.query == nil, "nothing else is opened, and no text travels with it")
+
 // Desktops to add and to close.
 check(Desktops.plan(configured: 2, highestUsed: 2, now: 1) == (1, 0), "one missing is added")
 check(Desktops.plan(configured: 2, highestUsed: 1, now: 5) == (0, 3), "the spare ones are closed")
