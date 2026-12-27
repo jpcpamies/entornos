@@ -1,17 +1,22 @@
-// The look of the family (Skills, Proyectos, TeleProm): light, quiet and rounded. Same colours, sizes and
-// shapes as their style sheets, and light also when the Mac is in dark mode, as they are.
+// The look of the family (Skills, Proyectos, TeleProm): quiet and rounded. By day, the same colours, sizes and
+// shapes as their style sheets; at night, the same roles in dark. Every colour changes with the Mac by itself.
 import SwiftUI
 
 enum Style {
-    static let text = hex(0x0D0D0D), muted = hex(0x6E6E73), faint = hex(0xA1A1A6), icon = hex(0x5F5F66)
-    static let side = hex(0xF9F9F9), sideLine = hex(0xF0F0F0), sideHover = hex(0xEFEFEF), active = hex(0xE9E9E9)
-    static let hover = hex(0xF3F3F3), chip = hex(0xF1F1F1), chipHover = hex(0xE7E7E7), banner = hex(0xF6F6F7)
-    static let line = hex(0xECECEC), outline = hex(0xDEDEDE)
-    static let ink = hex(0x0D0D0D), inkHover = hex(0x2A2A2A)
-    static let accent = hex(0x6D5CF6), accentSoft = hex(0xEFECFF), accentLine = hex(0xC9C2FF)
-    static let good = hex(0x25A565), warning = hex(0xE0A100)
+    static let page = pair(0xFFFFFF, 0x212121)
+    static let text = pair(0x0D0D0D, 0xECECEC), muted = pair(0x6E6E73, 0xA9A9B0), faint = pair(0xA1A1A6, 0x8A8A91), icon = pair(0x5F5F66, 0xB4B4BA)
+    static let side = pair(0xF9F9F9, 0x181818), sideLine = pair(0xF0F0F0, 0x2A2A2A), sideHover = pair(0xEFEFEF, 0x242424), active = pair(0xE9E9E9, 0x303030)
+    static let hover = pair(0xF3F3F3, 0x303030), chip = pair(0xF1F1F1, 0x303030), chipHover = pair(0xE7E7E7, 0x3A3A3A), chipText = pair(0x222222, 0xE3E3E3)
+    static let banner = pair(0xF6F6F7, 0x2B2B2C), line = pair(0xECECEC, 0x3A3A3A), outline = pair(0xDEDEDE, 0x474747)
+    /// The main action and the chosen tab: black on white and, in dark, white on black.
+    static let ink = pair(0x0D0D0D, 0xF2F2F2), inkHover = pair(0x2A2A2A, 0xD6D6D6), onInk = pair(0xFFFFFF, 0x0D0D0D)
+    static let accent = pair(0x6D5CF6, 0x9486FF), accentSoft = pair(0xEFECFF, 0x2D2848), accentLine = pair(0xC9C2FF, 0x5D52A6), accentFaint = pair(0xE2DCFF, 0x463E78)
+    static let good = pair(0x25A565, 0x35BD78), warning = pair(0xE0A100, 0xF0B52E), danger = pair(0xD93025, 0xFF7369)
 
-    static func hex(_ v: Int) -> Color { Color(.sRGB, red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255) }
+    private static func pair(_ light: Int, _ dark: Int) -> Color {
+        Color(nsColor: NSColor(name: nil) { hex($0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light) })
+    }
+    private static func hex(_ v: Int) -> NSColor { NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
 }
 
 extension View {
@@ -22,7 +27,7 @@ extension View {
     }
 }
 
-/// A rounded button: black for the main action, outlined for the others.
+/// A rounded button: solid for the main action, outlined for the others.
 struct Pill: ButtonStyle {
     var primary = false
     var small = false
@@ -37,9 +42,9 @@ struct Pill: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(.system(size: small ? 13 : 14, weight: .medium)).lineLimit(1)
-                .foregroundStyle(primary ? Color.white : configuration.role == .destructive ? Style.hex(0xD93025) : Style.text)
+                .foregroundStyle(primary ? Style.onInk : configuration.role == .destructive ? Style.danger : Style.text)
                 .padding(.horizontal, small ? 13 : 18).frame(height: small ? 30 : 36)
-                .background(Capsule().fill(primary ? (hover ? Style.inkHover : Style.ink) : hover ? Style.hover : .white))
+                .background(Capsule().fill(primary ? (hover ? Style.inkHover : Style.ink) : hover ? Style.hover : Style.page))
                 .overlay { if !primary { RoundedRectangle(cornerRadius: small ? 15 : 18, style: .circular).strokeBorder(Style.outline) } }
                 .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.8 : 1)
                 .contentShape(Capsule()).onHover { hover = $0 }
@@ -75,7 +80,7 @@ struct Chip: View {
             if live { Circle().fill(Style.good).frame(width: 7, height: 7) }
             Text(label).font(.system(size: 13.5)).lineLimit(1)
         }
-        .foregroundStyle(on ? Color.white : Style.hex(0x222222))
+        .foregroundStyle(on ? Style.onInk : Style.chipText)
         .padding(.horizontal, 15).frame(height: 34)
         .background(Capsule().fill(on ? Style.ink : hover ? Style.chipHover : Style.chip))
         .contentShape(Capsule()).onHover { hover = $0 }

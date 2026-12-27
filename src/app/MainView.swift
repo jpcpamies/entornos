@@ -19,7 +19,7 @@ struct MainView: View {
     var body: some View {
         Group { if let line = state.running { progress(line) } else { main } }
             .foregroundStyle(Style.text).tint(Style.accent)
-            .background(Color.white.ignoresSafeArea())
+            .background(Style.page.ignoresSafeArea())
             .alert(title, isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), presenting: asking) { q in
                 if q.isDelete { Button("Borrar", role: .destructive) { answer(q) } }
                 else { TextField("Nombre", text: $text); Button("Guardar") { answer(q) } }

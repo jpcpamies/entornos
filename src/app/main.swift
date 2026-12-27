@@ -11,7 +11,7 @@
 //   Entornos --arrange            opens the panel of System Settings where the displays are moved.
 //   Entornos --snapshot out.png   draws the window with made-up data (add --waiting for the notice of apps still open,
 //                                 or --real for the saved data; never for docs;
-//                                 --access-guide for the permission helper).
+//                                 --access-guide for the permission helper; --dark for dark mode).
 //   Entornos --access-guide       shows the permission helper although the permission is there.
 //
 // Updates: Sparkle (Contents/Frameworks) reads the feed named in Info.plist at launch and once a day,
@@ -46,8 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.collectionBehavior = [.moveToActiveSpace]
-        window.backgroundColor = .white
-        window.appearance = NSAppearance(named: .aqua)      // light also in dark mode, as the rest of the family
+        window.backgroundColor = NSColor(Style.page)
         let host = NSHostingController(rootView: MainView(state: state, onOpen: { [weak self] in self?.open() }))
         host.sizingOptions = [.preferredContentSize]
         window.contentViewController = host
@@ -203,7 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     private func snapshot(to path: String) {
-        window.appearance = NSAppearance(named: .aqua)
+        window.appearance = NSAppearance(named: CommandLine.arguments.contains("--dark") ? .darkAqua : .aqua)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [self] in
             if let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                 view.cacheDisplay(in: view.bounds, to: rep)

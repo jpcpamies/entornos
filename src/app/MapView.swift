@@ -87,8 +87,8 @@ private struct DesktopCell: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 9).fill(target ? Style.accentLine : .white)
-                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(target ? Style.accent : slot.isMain ? Style.hex(0xE2DCFF) : Style.line))
+            RoundedRectangle(cornerRadius: 9).fill(target ? Style.accentLine : Style.page)
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(target ? Style.accent : slot.isMain ? Style.accentFaint : Style.line))
             Text("\(desktop)").font(.system(size: 9.5)).foregroundStyle(Style.faint).padding(EdgeInsets(top: 4, leading: 6, bottom: 0, trailing: 0))
             GeometryReader { geo in
                 let perRow = max(1, Int((geo.size.width + 3) / 29))
@@ -204,7 +204,7 @@ private struct WindowEditor: View {
             }
             if Contents.isBrowser(spec.bundleID) {
                 Text("Páginas que abre, una por línea").font(.system(size: 13)).foregroundStyle(Style.muted)
-                TextEditor(text: $urls).font(.system(size: 12, design: .monospaced)).frame(height: 90)
+                TextEditor(text: $urls).font(.system(size: 12, design: .monospaced)).scrollContentBackground(.hidden).frame(height: 90)
                     .padding(6).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Style.outline))
             }
             if spec.bundleID == Contents.finder {
@@ -239,7 +239,7 @@ private struct WindowEditor: View {
             }
         }
         .foregroundStyle(Style.text).tint(Style.accent)
-        .padding(18).frame(width: 400).background(Color.white.scaleEffect(1.5))
+        .padding(18).frame(width: 400).background(Style.page.scaleEffect(1.5))
     }
 }
 
@@ -293,6 +293,6 @@ private struct AppPicker: View {
                 }
             }
         }
-        .foregroundStyle(Style.text).padding(12).frame(width: 270, height: 330).background(Color.white.scaleEffect(1.5))
+        .foregroundStyle(Style.text).padding(12).frame(width: 270, height: 330).background(Style.page.scaleEffect(1.5))
     }
 }
