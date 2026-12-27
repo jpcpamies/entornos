@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## 0.4.1 — 2026-12-27
+
+- La ventana tiene el mismo estilo que Skills y Proyectos: fondo blanco, lateral gris claro y botones redondeados. Es clara también con el Mac en modo oscuro.
+- Ningún botón ni menú se queda marcado con un recuadro azul al abrir la ventana.
+- Intro solo pulsa «Abrir» cuando la ventana lleva un momento delante: si estabas escribiendo en otra app, ya no abre el entorno sin querer.
+
 ## 0.4.0 — 2026-12-27
 
 - Un entorno ya no cambia solo. El mapa enseña los escritorios que grabaste, no los que tienes abiertos, y «Abrir» vuelve siempre a ese número. Solo cambia al grabarlo o al editarlo en el mapa.
