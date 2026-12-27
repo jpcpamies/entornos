@@ -45,6 +45,34 @@ enum WindowServer {
         return CGRect(dictionaryRepresentation: bounds as! CFDictionary)
     }
 
+    // MARK: hidden windows
+
+    /// Some apps keep windows they never show, with a size and a desktop like any other (Claude has two, checked on
+    /// macOS 26.6). The window server knows them: they are out of the screen's list and not minimised. If a call
+    /// is missing in some macOS, no window counts as hidden.
+    private static let hiddenTest: ((Int) -> Bool)? = {
+        typealias OrderedIn = @convention(c) (UInt32, UInt32, UnsafeMutablePointer<UInt8>) -> Int32
+        typealias Query = @convention(c) (UInt32, CFArray, Int32) -> Unmanaged<CFTypeRef>?
+        typealias Copy = @convention(c) (CFTypeRef) -> Unmanaged<CFTypeRef>?
+        typealias Advance = @convention(c) (CFTypeRef) -> Bool
+        typealias Tags = @convention(c) (CFTypeRef) -> UInt64
+        guard let lib = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW),
+              let a = dlsym(lib, "SLSWindowIsOrderedIn"), let b = dlsym(lib, "SLSWindowQueryWindows"), let c = dlsym(lib, "SLSWindowQueryResultCopyWindows"),
+              let d = dlsym(lib, "SLSWindowIteratorAdvance"), let e = dlsym(lib, "SLSWindowIteratorGetTags") else { return nil }
+        let orderedIn = unsafeBitCast(a, to: OrderedIn.self), query = unsafeBitCast(b, to: Query.self), copy = unsafeBitCast(c, to: Copy.self)
+        let advance = unsafeBitCast(d, to: Advance.self), tags = unsafeBitCast(e, to: Tags.self)
+        let minimised: UInt64 = 1 << 60
+        return { id in
+            let connection = CGSMainConnectionID()
+            var on: UInt8 = 1
+            guard orderedIn(connection, UInt32(id), &on) == 0, on == 0,
+                  let result = query(connection, [NSNumber(value: id)] as CFArray, 1)?.takeRetainedValue(),
+                  let windows = copy(result)?.takeRetainedValue(), advance(windows) else { return false }
+            return tags(windows) & minimised == 0
+        }
+    }()
+    static func isHidden(_ window: Int) -> Bool { hiddenTest?(window) ?? false }
+
     /// Normal windows of normal apps, front to back, on every desktop.
     static func windows() -> [Win] {
         // Asked for by process: the workspace's own list lags behind when an app has just been launched.
@@ -72,7 +100,7 @@ enum WindowServer {
                   let bundle = app.bundleIdentifier, bundle != Bundle.main.bundleIdentifier, bundle != "com.jordipamies.entornos",
                   let id = w[kCGWindowNumber as String] as? Int, let bounds = w[kCGWindowBounds as String],
                   let frame = CGRect(dictionaryRepresentation: bounds as! CFDictionary), frame.width >= 200, frame.height >= 150,
-                  let space = space(of: id), desktops.contains(space) else { return nil }
+                  let space = space(of: id), desktops.contains(space), !isHidden(id) else { return nil }
             let title = serverTitles ? (w[kCGWindowName as String] as? String).flatMap { $0.isEmpty ? nil : $0 } : nil
             let full = title == nil || Contents.isBrowser(bundle) ? fullTitle(pid, id) : nil
             return Win(id: id, pid: pid, bundleID: bundle, app: app.localizedName ?? bundle, frame: frame, space: space, title: title ?? full, fullTitle: full)
