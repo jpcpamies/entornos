@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## 0.4.2 — 2026-12-27
+
+- «Recolocar pantallas», sobre el mapa, abre los Ajustes del Sistema en el panel donde se arrastran las pantallas para cambiarlas de sitio.
+- La versión y «Buscar actualizaciones» ya no salen en el lateral. Siguen en el menú Entornos.
+
 ## 0.4.1 — 2026-12-27
 
 - La ventana tiene el mismo estilo que Skills y Proyectos: fondo blanco, lateral gris claro y botones redondeados. Es clara también con el Mac en modo oscuro.

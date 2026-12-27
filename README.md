@@ -29,6 +29,7 @@
 
 - **Entornos con nombre.** Tantos como quieras: uno para escribir, otro para grabar, otro para reuniones.
 - **Monitores en pestañas.** Cada combinación de pantallas es una pestaña, y la conectada se detecta sola. Un entorno guarda un reparto por pestaña: el de casa con todos los monitores, el del portátil solo. Con una combinación nueva, la app propone un reparto y tú lo corriges. También puedes elegir otra pestaña: si sus pantallas están conectadas, el entorno se abre solo en ellas y las demás no se tocan.
+- **Recolocar pantallas.** Un botón sobre el mapa abre los Ajustes del Sistema en el panel donde se arrastran las pantallas para cambiarlas de sitio.
 - **Reparto a mano.** El mapa dibuja cada pantalla con sus escritorios. Las apps se arrastran de un escritorio a otro; un clic en una ajusta su posición, las páginas y el perfil del navegador o la carpeta del Finder; el «+» de cada escritorio añade una app.
 - **Los escritorios justos.** Cada entorno recuerda cuántos escritorios tiene cada pantalla. Al abrirlo, la app crea los que faltan y cierra los que sobran. En el mapa se cambian con el «−» y el «+» que salen al pasar el ratón por una pantalla.
 - **Un entorno no cambia solo.** Es lo que grabaste. Puedes abrir después más apps y más escritorios: el entorno sigue igual, y «Abrir» vuelve a él desde cualquier estado. Solo cambia cuando pulsas «Grabar entorno», lo grabas como entorno nuevo o lo editas en el mapa.
@@ -140,6 +141,7 @@ El ejecutable de dentro de la app acepta estas opciones. Escriben y terminan:
 - `--capture`: lo que hay abierto, como reparto.
 - `--plan "Nombre"`: qué haría al abrir ese entorno, sin hacerlo.
 - `--open "Nombre"`: lo abre. Con `--setup "Pestaña"`, en esas pantallas; también vale para `--plan`.
+- `--arrange`: abre en los Ajustes del Sistema el panel para recolocar las pantallas.
 - `--snapshot salida.png`: dibuja la ventana con datos inventados, sin tocar datos ni buscar actualizaciones.
 
 Con la variable `ENTORNOS_DATA` usan otra carpeta de datos.
