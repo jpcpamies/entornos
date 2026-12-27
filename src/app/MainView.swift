@@ -167,7 +167,7 @@ struct MainView: View {
             Button { state.duplicateSetup(state.setupID) } label: { Image(systemName: "plus").foregroundStyle(Style.icon).padding(8).contentShape(Rectangle()) }
                 .buttonStyle(.plain).unmarked().help("Nueva configuración a partir de esta")
             Spacer()
-            Text(caption).font(.system(size: 13)).foregroundStyle(Style.faint).lineLimit(1)
+            Text(caption).font(.system(size: 13)).foregroundStyle(Style.faint).lineLimit(1).help(caption)
             Button { Arrangement.show() } label: {
                 HStack(spacing: 6) { Image(systemName: "display.2").font(.system(size: 11)); Text("Recolocar pantallas") }
             }
@@ -178,8 +178,9 @@ struct MainView: View {
 
     private var caption: String {
         func names(_ n: [String]) -> String { ListFormatter.localizedString(byJoining: n) }
-        guard let match = state.match else { return "No conectadas: falta \(names(state.absent.map(\.name)))" }
+        guard let match = state.match else { return "\(state.absent.count == 1 ? "Falta" : "Faltan") \(names(state.absent.map(\.name)))" }
         if !match.missing.isEmpty { return "Conectadas, sin \(names(match.missing.map(\.name)))" }
+        if state.unused.count > 2 { return "No usa las otras \(state.unused.count)" }      // the names would not fit beside the button
         return state.unused.isEmpty ? "Conectadas ahora" : "No usa \(names(state.unused.map(\.name)))"
     }
 
