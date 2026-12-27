@@ -47,8 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.collectionBehavior = [.moveToActiveSpace]
         window.backgroundColor = .white
         window.appearance = NSAppearance(named: .aqua)      // light also in dark mode, as the rest of the family
-        let host = NSHostingController(rootView: MainView(state: state, onOpen: { [weak self] in self?.open() },
-                                                          onUpdates: { [weak self] in self?.checkForUpdates() }))
+        let host = NSHostingController(rootView: MainView(state: state, onOpen: { [weak self] in self?.open() }))
         host.sizingOptions = [.preferredContentSize]
         window.contentViewController = host
         let tryGuide = CommandLine.arguments.contains("--access-guide")

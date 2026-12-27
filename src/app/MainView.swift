@@ -4,8 +4,6 @@ import SwiftUI
 struct MainView: View {
     @ObservedObject var state: AppState
     var onOpen: () -> Void
-    var onUpdates: () -> Void = {}
-    private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     @State private var asking: Question?
     @State private var text = ""
 
@@ -147,11 +145,6 @@ struct MainView: View {
                 Button("Vacío, y añado yo las apps…") { ask(.newEmpty) }
             } label: { SideRow(symbol: "plus", label: "Nuevo entorno") }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).unmarked().disabled(state.reading)
-            HStack(spacing: 4) {
-                Text("\(version) ·").foregroundStyle(Style.faint)
-                Button("Buscar actualizaciones", action: onUpdates).buttonStyle(.plain).foregroundStyle(Style.link).unmarked()
-            }
-            .font(.system(size: 12)).lineLimit(1).fixedSize().padding(EdgeInsets(top: 6, leading: 10, bottom: 0, trailing: 10))
         }
         .padding(EdgeInsets(top: 22, leading: 8, bottom: 18, trailing: 8))
     }

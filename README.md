@@ -83,7 +83,7 @@ Al no estar firmada por Apple, macOS puede dejar de reconocer el permiso de Acce
 
 ### Actualizaciones
 
-La app busca una versión nueva al abrirse y una vez al día, te la enseña y, si aceptas, la descarga, comprueba su firma y se sustituye sola. También a mano, en **Entornos › Buscar actualizaciones…** o en la esquina inferior de su ventana. La búsqueda automática se desactiva en ese mismo menú.
+La app busca una versión nueva al abrirse y una vez al día, te la enseña y, si aceptas, la descarga, comprueba su firma y se sustituye sola. También a mano, en **Entornos › Buscar actualizaciones…**. La búsqueda automática se desactiva en ese mismo menú.
 
 ## Límites
 

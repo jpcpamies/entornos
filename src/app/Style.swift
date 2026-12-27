@@ -8,7 +8,7 @@ enum Style {
     static let hover = hex(0xF3F3F3), chip = hex(0xF1F1F1), chipHover = hex(0xE7E7E7), banner = hex(0xF6F6F7)
     static let line = hex(0xECECEC), outline = hex(0xDEDEDE)
     static let ink = hex(0x0D0D0D), inkHover = hex(0x2A2A2A)
-    static let accent = hex(0x6D5CF6), accentSoft = hex(0xEFECFF), accentLine = hex(0xC9C2FF), link = hex(0x4A3BD6)
+    static let accent = hex(0x6D5CF6), accentSoft = hex(0xEFECFF), accentLine = hex(0xC9C2FF)
     static let good = hex(0x25A565), warning = hex(0xE0A100)
 
     static func hex(_ v: Int) -> Color { Color(.sRGB, red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255) }
