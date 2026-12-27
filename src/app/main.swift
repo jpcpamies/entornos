@@ -268,7 +268,7 @@ func runHelper(_ a: [String]) -> Bool {
     DispatchQueue.global().async {
         let r = Engine.open(layout, match, inset: inset, dryRun: dry, cancelled: { CGEventSource.keyState(.combinedSessionState, key: 53) }) { print(String(format: "%5.1fs ", Date().timeIntervalSince(start)) + $0) }
         if let watch = Engine.watch { print(watch.summary) }
-        if !dry { print("placed \(r.placed.count)/\(layout.windows.count)\(r.cancelled ? " (stopped)" : "")"); r.problems.forEach { print("!", $0) } }
+        if !dry { print("placed \(r.placed.count)/\(layout.windows.count)\(r.cancelled ? " (stopped)" : "")\(r.aboutDesktops)"); r.problems.forEach { print("!", $0) } }
         exit(0)
     }
     return true

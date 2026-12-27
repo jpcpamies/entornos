@@ -25,12 +25,22 @@ private struct SlotView: View {
     let slot: Slot
     let windows: [WindowSpec]
     @State private var removing = false
+    @State private var hover = false
+    /// Without an environment, the desktops shown are the real ones, and those of a tab not connected can be set.
+    private var canChange: Bool { state.environment != nil || state.match == nil }
 
     var body: some View {
         let columns = max(1, slot.desktops <= 3 ? slot.desktops : (slot.desktops + 1) / 2)
         let rows = (slot.desktops + columns - 1) / columns
         VStack(spacing: 4) {
-            Text(slot.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+            HStack(spacing: 3) {
+                Text(slot.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                if hover, canChange {
+                    step("minus", "Un escritorio menos en \(slot.name)", -1).disabled(slot.desktops <= 1)
+                    step("plus", "Un escritorio más en \(slot.name)", 1).disabled(slot.desktops >= Desktops.most)
+                }
+            }
+            .frame(height: 14)
             VStack(spacing: 4) {
                 ForEach(0..<rows, id: \.self) { r in
                     HStack(spacing: 4) {
@@ -44,12 +54,13 @@ private struct SlotView: View {
             }
         }
         .padding(6)
+        .onHover { hover = $0 }
         .background(RoundedRectangle(cornerRadius: 10).fill(accent.opacity(slot.isMain ? 0.26 : 0.12)))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(accent.opacity(slot.isMain ? 0.7 : 0.35)))
         .contextMenu {
-            if state.match == nil {
-                Button("Un escritorio más") { change { $0.desktops += 1 } }
-                if slot.desktops > 1 { Button("Un escritorio menos") { change { $0.desktops -= 1 } } }
+            if canChange {
+                if slot.desktops < Desktops.most { Button("Un escritorio más") { state.changeDesktops(slot, by: 1) } }
+                if slot.desktops > 1 { Button("Un escritorio menos") { state.changeDesktops(slot, by: -1) } }
             }
             if state.slots.count > 1 { Button("Quitar esta pantalla…") { removing = true } }
         }
@@ -59,8 +70,9 @@ private struct SlotView: View {
         } message: { Text("Sus apps pasan a las otras pantallas en todos los entornos. No se puede deshacer.") }
     }
 
-    private func change(_ edit: (inout Slot) -> Void) {
-        state.editSlots { all in if let i = all.firstIndex(where: { $0.id == slot.id }) { edit(&all[i]) } }
+    private func step(_ symbol: String, _ label: String, _ n: Int) -> some View {
+        Button { state.changeDesktops(slot, by: n) } label: { Image(systemName: symbol + ".circle.fill").font(.system(size: 12)).foregroundStyle(accent).contentShape(Rectangle()) }
+            .buttonStyle(.plain).help(label).accessibilityLabel(label)
     }
 }
 

@@ -78,8 +78,15 @@ final class AppState: ObservableObject {
     var isActive: Bool { active?.setup.id == setupID }
     func isSaved(_ s: Setup) -> Bool { library.setups.contains { $0.id == s.id } }
 
-    /// The displays of a tab; the one in use shows the real number of desktops.
+    /// The displays of the tab in view, with the desktops that the environment has: opening it leaves exactly those.
     var slots: [Slot] {
+        guard environment != nil else { return present }
+        let l = layout.layout
+        return present.map { var s = $0; s.desktops = max(l.desktops?[s.id] ?? s.desktops, l.highest(s.id)); return s }
+    }
+
+    /// The displays of a tab; the connected ones, with the desktops they have right now.
+    private var present: [Slot] {
         guard let setup else { return [] }
         guard let match else { return setup.slots }
         return setup.slots.map { slot in
@@ -158,15 +165,28 @@ final class AppState: ObservableObject {
         if let saved = e.layouts[setup.id] { return (saved, false) }
         let other = library.setups.first { e.layouts[$0.id]?.windows.isEmpty == false }
         guard let other, let base = e.layouts[other.id] else { return (Layout(), false) }
-        return (Planner.adapt(base, from: other.slots, to: slots), true)
+        return (Planner.adapt(base, from: other.slots, to: present), true)
     }
 
     func editLayout(_ change: (inout Layout) -> Void) {
         guard let id = environmentID, let setup else { return }
         var l = layout.layout
+        // From the first change on, the desktops in the map are the ones the environment has.
+        if l.desktops == nil { l.desktops = Dictionary(slots.map { ($0.id, $0.desktops) }, uniquingKeysWith: { a, _ in a }) }
         change(&l)
         keep(setup.id)
         edit { lib in if let i = lib.environments.firstIndex(where: { $0.id == id }) { lib.environments[i].layouts[setup.id] = l } }
+    }
+
+    /// One desktop more or less on a display. The windows of the one that goes move to the one before it.
+    func changeDesktops(_ slot: Slot, by n: Int) {
+        let count = min(Desktops.most, max(1, slot.desktops + n))
+        guard environment != nil else { return editSlots { all in if let i = all.firstIndex(where: { $0.id == slot.id }) { all[i].desktops = count } } }
+        editLayout { l in
+            l.desktops?[slot.id] = count
+            for i in l.windows.indices where l.windows[i].slot == slot.id { l.windows[i].desktop = min(l.windows[i].desktop, count) }
+            if let v = l.visible[slot.id] { l.visible[slot.id] = min(v, count) }
+        }
     }
 
     func moveWindow(_ id: String, to slot: String, _ desktop: Int) {
@@ -293,7 +313,7 @@ final class AppState: ObservableObject {
                 self.escape.forEach(NSEvent.removeMonitor); self.escape = []
                 self.running = nil
                 let head = result.cancelled ? "Parado. " : ""
-                self.notice = Notice(text: head + "\(result.placed.count) de \(layout.windows.count) ventanas en su sitio."
+                self.notice = Notice(text: head + "\(result.placed.count) de \(layout.windows.count) ventanas en su sitio." + result.aboutDesktops
                                      + result.problems.map { "\n· " + $0 }.joined(), isProblem: result.cancelled || !result.problems.isEmpty)
                 finished(result)
             }

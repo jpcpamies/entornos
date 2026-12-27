@@ -68,7 +68,7 @@ struct MainView: View {
                 bigButton("Grabar lo que tengo abierto…") { ask(.newCaptured) }.disabled(state.reading)
             } else {
                 bigButton("Abrir", action: onOpen).disabled(state.match == nil || state.reading || state.layout.layout.windows.isEmpty)
-                    .help(state.match == nil ? "Conecta las pantallas de «\(state.setup?.name ?? "")» para abrirlo así" : "Abre las apps que falten y lleva cada ventana a su sitio. No cierra nada.")
+                    .help(state.match == nil ? "Conecta las pantallas de «\(state.setup?.name ?? "")» para abrirlo así" : "Abre las apps que falten, lleva cada ventana a su sitio y deja los escritorios justos. No cierra ventanas.")
             }
         }
     }
