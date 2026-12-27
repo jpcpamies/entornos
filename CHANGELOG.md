@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## 0.4.3 — 2026-12-27
+
+- Icono nuevo.
+
 ## 0.4.2 — 2026-12-27
 
 - «Recolocar pantallas», sobre el mapa, abre los Ajustes del Sistema en el panel donde se arrastran las pantallas para cambiarlas de sitio.
