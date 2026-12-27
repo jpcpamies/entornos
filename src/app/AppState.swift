@@ -25,9 +25,11 @@ final class AppState: ObservableObject {
     private var escape: [Any] = []
     private var before: (environment: String, setup: String, layout: Layout?)?   // what recording replaced last
     private var observer: NSObjectProtocol?
+    private var watch: Timer?                // while apps that were asked to quit are still open
     var askAccess: () -> Void = {}           // shows how to give the Accessibility permission
 
-    struct Notice: Equatable { var text: String; var isProblem: Bool; var needsAccess = false; var canUndo = false }
+    struct Notice: Equatable { var text: String; var isProblem: Bool; var needsAccess = false; var canUndo = false
+                             var waiting: [String] = [] }     // apps asked to quit that are still open
 
     init() {
         let loaded = Disk.load()
@@ -49,8 +51,9 @@ final class AppState: ObservableObject {
     }
 
     /// Made-up data for snapshots: nothing is read from the Mac nor written.
-    init(demo library: Library, screens: [Screen]) {
+    init(demo library: Library, screens: [Screen], notice: Notice? = nil) {
         self.library = library; self.screens = screens; persistent = false; writable = false
+        self.notice = notice
         environmentID = library.environments.first?.id
         detect()
     }
@@ -71,10 +74,13 @@ final class AppState: ObservableObject {
     func isSaved(_ s: Setup) -> Bool { library.setups.contains { $0.id == s.id } }
 
     /// The displays of the tab in view, with the desktops that the environment has: opening it leaves exactly those.
+    /// They only change when the environment is recorded or edited, never with the desktops that are open.
     var slots: [Slot] {
         guard environment != nil else { return present }
         let l = layout.layout
-        return present.map { var s = $0; s.desktops = max(l.desktops?[s.id] ?? s.desktops, l.highest(s.id)); return s }
+        // A display with none recorded shows the desktops its tab was saved with.
+        let tab = Dictionary(setup?.slots.map { ($0.id, $0.desktops) } ?? [], uniquingKeysWith: { a, _ in a })
+        return present.map { var s = $0; s.desktops = l.recorded(s.id) ?? max(tab[s.id] ?? 1, l.count(s.id)); return s }
     }
 
     /// The displays of a tab; the connected ones, with the desktops they have right now.
@@ -157,18 +163,49 @@ final class AppState: ObservableObject {
         if let saved = e.layouts[setup.id] { return (saved, false) }
         let other = library.setups.first { e.layouts[$0.id]?.windows.isEmpty == false }
         guard let other, let base = e.layouts[other.id] else { return (Layout(), false) }
-        return (Planner.adapt(base, from: other.slots, to: present), true)
+        // The proposal starts from the desktops the tab was saved with, not from the ones open now.
+        let tab = Dictionary(setup.slots.map { ($0.id, $0.desktops) }, uniquingKeysWith: { a, _ in a })
+        return (Planner.adapt(base, from: other.slots, to: present.map { var s = $0; s.desktops = tab[s.id] ?? 1; return s }), true)
     }
 
-    /// Recorded before the app kept desktops, scenes and conversations: only recording again adds them.
-    var isOldRecording: Bool { match != nil && !layout.suggested && !layout.layout.windows.isEmpty && layout.layout.desktops == nil }
+    /// Recorded before the app knew which apps were running: opening it closes none until it is recorded again.
+    var isOldRecording: Bool { match != nil && !layout.layout.windows.isEmpty && layout.layout.apps == nil }
 
     func editLayout(_ change: (inout Layout) -> Void) {
-        guard let id = environmentID, let setup else { return }
-        var l = layout.layout
-        // From the first change on, the desktops in the map are the ones the environment has.
-        if l.desktops == nil { l.desktops = Dictionary(slots.map { ($0.id, $0.desktops) }, uniquingKeysWith: { a, _ in a }) }
+        guard environmentID != nil, let setup else { return }
+        let suggested = layout.suggested
+        var l = complete(layout.layout)
+        // Made by hand from nothing: the apps in the map are all the apps it has.
+        if environment?.layouts[setup.id] == nil, !suggested { l.apps = [] }
+        let had = Set(l.windows.map(\.bundleID))
         change(&l)
+        // An app taken off the map is no longer one of the environment's.
+        let gone = had.subtracting(l.windows.map(\.bundleID))
+        if !gone.isEmpty { l.apps = l.apps?.filter { !gone.contains($0) } }
+        store(l)
+    }
+
+    /// Every display of the tab with its desktops: the ones on the map.
+    private func complete(_ layout: Layout) -> Layout {
+        var l = layout, desktops = layout.desktops ?? [:]
+        for s in slots where desktops[s.id] == nil { desktops[s.id] = s.desktops }
+        l.desktops = desktops
+        return l
+    }
+
+    /// Takes off the environment an app that it keeps open with no window.
+    func removeApp(_ bundle: String) { editLayout { $0.apps?.removeAll { $0 == bundle } } }
+
+    /// What was just read from the Mac. A display of the tab that is not connected keeps the desktops it had.
+    private func recorded(_ layout: Layout, in setup: Setup, over old: Layout?) -> Layout {
+        var l = layout, desktops = layout.desktops ?? [:]
+        for s in setup.slots where desktops[s.id] == nil { desktops[s.id] = old?.recorded(s.id) ?? s.desktops }
+        l.desktops = desktops
+        return l
+    }
+
+    private func store(_ l: Layout) {
+        guard let id = environmentID, let setup else { return }
         keep(setup.id)
         edit { lib in if let i = lib.environments.firstIndex(where: { $0.id == id }) { lib.environments[i].layouts[setup.id] = l } }
     }
@@ -202,7 +239,7 @@ final class AppState: ObservableObject {
         capture({ self.active }) { [self] _, layout, problems, _ in
             keepTransient()
             var e = WorkEnvironment(name: name)
-            if let id = active?.setup.id { e.layouts[id] = layout; setupID = id }
+            if let s = active?.setup { e.layouts[s.id] = recorded(layout, in: s, over: nil); setupID = s.id }
             edit { $0.environments.append(e) }
             environmentID = e.id
             notice = Notice(text: (["«\(name)» grabado con \(layout.windows.count) ventanas."] + problems).joined(separator: "\n"), isProblem: !problems.isEmpty)
@@ -219,7 +256,7 @@ final class AppState: ObservableObject {
             }
             keepTransient()
             before = (id, used.setup.id, environment?.layouts[used.setup.id])
-            editLayout { $0 = layout }
+            store(recorded(layout, in: used.setup, over: environment?.layouts[used.setup.id]))
             notice = Notice(text: (["Grabado: \(layout.windows.count) ventanas en «\(used.setup.name)»."]
                                     + (outside > 0 ? ["\(outside) en pantallas que «\(used.setup.name)» no usa se quedan fuera."] : []) + problems).joined(separator: "\n"),
                             isProblem: !problems.isEmpty, canUndo: true)
@@ -308,12 +345,31 @@ final class AppState: ObservableObject {
                 self.escape.forEach(NSEvent.removeMonitor); self.escape = []
                 self.running = nil
                 let head = result.cancelled ? "Parado. " : ""
-                self.notice = Notice(text: head + "\(result.placed.count) de \(layout.windows.count) ventanas en su sitio." + result.aboutDesktops
-                                     + result.problems.map { "\n· " + $0 }.joined(), isProblem: result.cancelled || !result.problems.isEmpty)
+                let trouble = result.cancelled || !result.problems.isEmpty
+                self.notice = Notice(text: head + "\(result.placed.count) de \(layout.windows.count) ventanas en su sitio." + result.aboutDesktops + result.aboutApps
+                                     + result.problems.map { "\n· " + $0 }.joined(), isProblem: trouble || !result.waiting.isEmpty, waiting: result.waiting)
+                self.watchWaiting(thenProblem: trouble)
                 finished(result)
             }
         }
     }
 
     func cancel() { stop.set(true); if running != nil { running = "Parando…" } }
+
+    /// An app leaves the notice when it quits; with the last one, the notice stops being a warning.
+    private func watchWaiting(thenProblem: Bool) {
+        watch?.invalidate(); watch = nil
+        guard notice?.waiting.isEmpty == false else { return }
+        watch = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] timer in
+            guard let self, var n = self.notice, !n.waiting.isEmpty else { timer.invalidate(); return }
+            let open = n.waiting.filter { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
+            guard open != n.waiting else { return }
+            n.waiting = open
+            if open.isEmpty { n.isProblem = thenProblem }
+            self.notice = n
+        }
+    }
+
+    /// Shows an app that is still open, with whatever it is asking.
+    func bringForward(_ bundle: String) { NSRunningApplication.runningApplications(withBundleIdentifier: bundle).first?.activate(options: []) }
 }

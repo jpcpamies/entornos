@@ -59,7 +59,16 @@ struct MainView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(state.environment?.name ?? "Crea tu primer entorno").font(.system(size: 20, weight: .semibold)).lineLimit(1)
-                Text(summary).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(windowless.isEmpty ? summary : summary + " ·").lineLimit(1)
+                    if !windowless.isEmpty {
+                        Menu(windowless.count == 1 ? "1 app más sin ventana" : "\(windowless.count) apps más sin ventana") {
+                            Section("Se abren con el entorno, sin ventana") {
+                                ForEach(windowless, id: \.bundle) { app in Button("Quitar \(app.name) del entorno") { state.removeApp(app.bundle) } }
+                            }
+                        }.menuStyle(.borderlessButton).fixedSize().help("Apps que estaban abiertas sin ventana al grabar")
+                    }
+                }.font(.system(size: 12)).foregroundStyle(.secondary)
             }
             Spacer()
             if state.reading { ProgressView().controlSize(.small) }
@@ -67,7 +76,7 @@ struct MainView: View {
                 bigButton("Grabar lo que tengo abierto…") { ask(.newCaptured) }.disabled(state.reading)
             } else {
                 bigButton("Abrir", action: onOpen).disabled(state.match == nil || state.reading || state.layout.layout.windows.isEmpty)
-                    .help(state.match == nil ? "Conecta las pantallas de «\(state.setup?.name ?? "")» para abrirlo así" : "Abre las apps que falten, lleva cada ventana a su sitio y deja los escritorios justos. No cierra ventanas.")
+                    .help(state.match == nil ? "Conecta las pantallas de «\(state.setup?.name ?? "")» para abrirlo así" : state.isOldRecording ? "Abre las apps que falten, lleva cada ventana a su sitio y deja los escritorios justos." : "Deja el Mac como en el entorno: abre lo que falte, lleva cada ventana a su sitio, deja los escritorios justos y cierra las apps que no son del entorno. Si una tiene cambios, te pregunta antes.")
             }
         }
     }
@@ -75,6 +84,13 @@ struct MainView: View {
     private func bigButton(_ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Text(label).font(.system(size: 14, weight: .semibold)).padding(.horizontal, 12) }
             .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).controlSize(.large).tint(accent)
+    }
+
+    /// The apps the environment keeps open with no window on the map.
+    private var windowless: [(bundle: String, name: String)] {
+        let l = state.layout.layout
+        guard !l.windows.isEmpty else { return [] }
+        return Set(l.apps ?? []).subtracting(l.windows.map(\.bundleID)).subtracting(Engine.own).map { ($0, Engine.name(of: $0)) }.sorted { $0.1 < $1.1 }
     }
 
     private var summary: String {
@@ -171,13 +187,28 @@ struct MainView: View {
     }
 
     private func noticeView(_ n: AppState.Notice) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: n.isProblem ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").foregroundStyle(n.isProblem ? Color.orange : Color.green)
-            Text(n.text).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
-            Spacer()
-            if n.canUndo { Button("Deshacer") { state.undoSave() }.controlSize(.small) }
-            if n.needsAccess {
-                Button("Dar permiso") { state.askAccess() }.controlSize(.small)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: n.isProblem ? "exclamationmark.triangle.fill" : "checkmark.circle.fill").foregroundStyle(n.isProblem ? Color.orange : Color.green)
+                Text(n.text).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                if n.canUndo { Button("Deshacer") { state.undoSave() }.controlSize(.small) }
+                if n.needsAccess {
+                    Button("Dar permiso") { state.askAccess() }.controlSize(.small)
+                }
+            }
+            // The apps that were asked to quit and are still open, each with its icon and its name.
+            ForEach(n.waiting, id: \.self) { bundle in
+                let name = Engine.name(of: bundle)
+                HStack(spacing: 10) {
+                    Image(nsImage: Apps.icon(bundle)).resizable().frame(width: 32, height: 32).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("\(name) sigue abierta").font(.system(size: 13, weight: .semibold))
+                        Text("Puede que te pregunte si guardas los cambios, o que tarde en cerrarse.").font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Ir a \(name)") { state.bringForward(bundle) }.controlSize(.small)
+                }
             }
         }
         .padding(10).background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.05)))
@@ -199,7 +230,7 @@ struct MainView: View {
     }
 
     private var hint: String {
-        if state.isOldRecording { return "Esto se grabó con una versión anterior. Pulsa «Grabar entorno» para ponerlo al día: guardará también los escritorios, la escena de OBS y la conversación de Claude." }
+        if state.isOldRecording { return "Este entorno se grabó con una versión anterior: todavía no cierra las apps que sobran. Cuando lo tengas como lo quieres, pulsa «Grabar entorno»." }
         if !state.unused.isEmpty { return "Con «\(state.setup?.name ?? "")» elegido se usan solo estas pantallas. Las demás no se tocan." }
         if state.match != nil { return "¿Has cambiado algo de sitio? «Grabar entorno» guarda lo que tienes abierto ahora." }
         return "Arrastra una app a otro escritorio, o haz clic en ella para ajustarla."

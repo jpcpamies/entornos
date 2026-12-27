@@ -8,7 +8,8 @@
 //   Entornos --plan "Name"        what opening an environment would do, without doing it.
 //   Entornos --open "Name"        opens it from the terminal. Both take --setup "Name"; otherwise, the detected one.
 //                                 With ENTORNOS_TRACE set, it ends with where the time went.
-//   Entornos --snapshot out.png   draws the window with made-up data (add --real for the saved data; never for docs;
+//   Entornos --snapshot out.png   draws the window with made-up data (add --waiting for the notice of apps still open,
+//                                 or --real for the saved data; never for docs;
 //                                 --access-guide for the permission helper).
 //   Entornos --access-guide       shows the permission helper although the permission is there.
 //
@@ -134,10 +135,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             guard let self else { return }
             self.window.level = .normal
             self.window.collectionBehavior = [.moveToActiveSpace]
-            if !result.cancelled, result.problems.isEmpty {
+            if !result.cancelled, result.problems.isEmpty, result.waiting.isEmpty {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if self.state.running == nil, self.state.notice?.isProblem != true { self.window.close() } }
             }
-            DispatchQueue.main.async { self.show() }
+            DispatchQueue.main.async {
+                self.show()
+                // An app that may be asking whether to save stays in front, with this window and its notice in view.
+                if let pid = result.asking { NSRunningApplication(processIdentifier: pid)?.activate(options: []) }
+            }
         }
         guard state.running != nil else { return }
         window.level = .floating
@@ -227,10 +232,11 @@ enum Demo {
         let travel = Setup(name: "Solo el Mac", slots: [Slot(screens[1])])
         func w(_ id: String, _ name: String, _ slot: String, _ d: Int) -> WindowSpec { WindowSpec(bundleID: id, appName: name, slot: slot, desktop: d) }
         let layout = Layout(windows: [w("com.apple.Safari", "Safari", "A", 1), w("com.apple.Notes", "Notas", "A", 2), w("com.apple.iCal", "Calendario", "A", 2),
-                                      w("com.apple.mail", "Mail", "A", 3), w("com.apple.finder", "Finder", "builtin", 1), w("com.apple.Music", "Música", "builtin", 2)], desktops: ["A": 3, "builtin": 2])
+                                      w("com.apple.mail", "Mail", "A", 3), w("com.apple.finder", "Finder", "builtin", 1), w("com.apple.Music", "Música", "builtin", 2)], desktops: ["A": 3, "builtin": 2], apps: [])
         return AppState(demo: Library(setups: [home, travel], environments: [
             WorkEnvironment(name: "Escritura", layouts: [home.id: layout]), WorkEnvironment(name: "Reuniones"),
-        ]), screens: screens)
+        ]), screens: screens, notice: CommandLine.arguments.contains("--waiting")
+            ? AppState.Notice(text: "6 de 6 ventanas en su sitio. He cerrado 3 apps que no son del entorno.", isProblem: true, waiting: ["com.apple.TextEdit", "com.apple.Preview"]) : nil)
     }
 }
 
@@ -262,7 +268,7 @@ func runHelper(_ a: [String]) -> Bool {
     DispatchQueue.global().async {
         let r = Engine.open(layout, match, inset: inset, dryRun: dry, cancelled: { CGEventSource.keyState(.combinedSessionState, key: 53) }) { print(String(format: "%5.1fs ", Date().timeIntervalSince(start)) + $0) }
         if let watch = Engine.watch { print(watch.summary) }
-        if !dry { print("placed \(r.placed.count)/\(layout.windows.count)\(r.cancelled ? " (stopped)" : "")\(r.aboutDesktops)"); r.problems.forEach { print("!", $0) } }
+        if !dry { print("placed \(r.placed.count)/\(layout.windows.count)\(r.cancelled ? " (stopped)" : "")\(r.aboutDesktops)\(r.aboutApps)"); r.problems.forEach { print("!", $0) }; r.waiting.forEach { print("!", Engine.name(of: $0), "sigue abierta") } }
         exit(0)
     }
     return true

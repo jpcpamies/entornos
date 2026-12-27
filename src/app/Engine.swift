@@ -14,6 +14,11 @@ final class Stopwatch {
 struct Outcome { var placed: [String] = []; var problems: [String] = []; var cancelled = false
     var added = 0, closed = 0           // desktops
     var displaced = 0                   // windows that were on the desktops closed
+    var quit = 0                        // apps that were not part of the layout, and closed
+    var waiting: [String] = []          // the ones still open: they may be asking whether to save
+    var asking: pid_t?                  // the first of them, to leave it in front
+
+    var aboutApps: String { quit == 0 ? "" : quit == 1 ? " He cerrado una app que no es del entorno." : " He cerrado \(quit) apps que no son del entorno." }
 
     /// What happened to the desktops, for the notice; empty when nothing did.
     var aboutDesktops: String {
@@ -75,6 +80,8 @@ enum Engine {
         layout.windows.sort { ($0.slot, $0.desktop, $0.appName) < ($1.slot, $1.desktop, $1.appName) }
         for s in spaces.values where s.isCurrent && s.isDesktop { if let slot = slotOf[s.display] { layout.visible[slot] = s.desktop } }
         layout.desktops = Dictionary(spaces.values.filter(\.isDesktop).compactMap { s in slotOf[s.display].map { ($0, 1) } }, uniquingKeysWith: +)
+        // Every app in the Dock that is running, with windows or not: opening the layout closes the rest.
+        layout.apps = Set(dockApps().compactMap(\.bundleIdentifier)).sorted()
         return (layout, problems, outside)
     }
 
@@ -180,12 +187,20 @@ enum Engine {
             }
             for (spec, win) in found { chosen[spec] = win }
         }
+        // The apps that are not part of the layout, to close at the end. A layout that does not know its apps, or
+        // that has no window yet, closes none.
+        func installed(_ bundle: String) -> Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) != nil }
+        let strangers = layout.windows.isEmpty ? [] : layout.keeps.map { Engine.strangers(keeping: $0, match) } ?? []
+        // The ones it had running without a window are started again.
+        let windowless = (layout.apps ?? []).filter { groups[$0] == nil && !own.contains($0) && installed($0) && NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
         // How many desktops each display needs, against the ones it has.
         func desktops(_ slot: String) -> [Space] { match.screens[slot].map { s in WindowServer.spaces().filter { $0.display == s.id && $0.isDesktop } } ?? [] }
         func need(_ slot: String) -> (add: Int, close: Int) {
-            Desktops.plan(configured: layout.desktops?[slot], highestUsed: layout.highest(slot), now: desktops(slot).count)
+            Desktops.plan(configured: layout.recorded(slot), highestUsed: layout.highest(slot), now: desktops(slot).count)
         }
         if dryRun {
+            for app in strangers { report("\(app.localizedName ?? app.bundleIdentifier ?? "?"): cerrar") }
+            for bundle in windowless { report("\(Engine.name(of: bundle)): abrir, sin ventana") }
             for (slot, s) in match.screens.sorted(by: { $0.key < $1.key }) {
                 let n = need(slot)
                 if n.add > 0 { report("\(s.name): crear \(n.add) \(n.add == 1 ? "escritorio" : "escritorios")") }
@@ -228,13 +243,12 @@ enum Engine {
             if !all { outcome.problems.append("No he podido cerrar todos los escritorios que sobraban") }
         }
         // Closed apps start all at once; then each one gets its windows.
-        func installed(_ bundle: String) -> Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) != nil }
         let asked = groups.filter { bundle, specs in !blocked.contains(bundle) && installed(bundle) && specs.contains { chosen[$0.id] == nil } }.map(\.key)
         let wasRunning = Set(asked.filter { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty })
         if !asked.isEmpty { report("Abriendo apps…") }
         // OBS takes its scene when it starts.
         let scene = groups[Inside.obs]?.first?.inside.flatMap { Inside.canRestore(Inside.obs, $0) ? $0 : nil }
-        start(asked.filter { !wasRunning.contains($0) || !(Contents.isBrowser($0) || $0 == Contents.finder) }, arguments: scene.map { [Inside.obs: ["--scene", $0]] } ?? [:])
+        if !cancelled() { start(asked.filter { !wasRunning.contains($0) || !(Contents.isBrowser($0) || $0 == Contents.finder) } + windowless, arguments: scene.map { [Inside.obs: ["--scene", $0]] } ?? [:], hidden: Set(windowless)) }
         for (bundle, specs) in groups {
             let missing = specs.filter { chosen[$0.id] == nil }
             guard !missing.isEmpty, asked.contains(bundle), !cancelled() else { continue }
@@ -287,7 +301,68 @@ enum Engine {
             closeSpare()
         }
         if let pointer { CGWarpMouseCursorPosition(pointer) }
+        // 5. The apps that are not part of the layout are asked to quit, as the Dock does: one with changes to save
+        // asks its own question, and is never forced. It comes last, when nothing else moves the pointer or presses
+        // a key, and Esc no longer stops anything: it may be the answer to that question. A run that was stopped
+        // closes none.
+        if !strangers.isEmpty, !outcome.cancelled {
+            report("Cerrando las apps que no son del entorno…")
+            let asked = strangers.filter(isAlive)
+            asked.forEach { $0.terminate() }
+            _ = timed("close apps", { wait(6, { false }) { asked.contains(where: isAlive) ? nil : true } })
+            let left = asked.filter(isAlive)
+            outcome.quit = asked.count - left.count
+            outcome.waiting = left.compactMap(\.bundleIdentifier)
+            // The first one comes forward, so that its question is in view.
+            outcome.asking = left.first?.processIdentifier
+            left.first?.activate(options: [])
+        }
         return outcome
+    }
+
+    // MARK: the other apps
+
+    static let own: Set<String> = ["com.jordipamies.entornos", Bundle.main.bundleIdentifier ?? "", Contents.finder]
+
+    /// Whether opening a layout closes an app: it is not one of the layout's, nor this app, nor the Finder, which macOS needs.
+    static func isStranger(_ bundle: String, keeping wanted: Set<String>) -> Bool { !wanted.contains(bundle) && !own.contains(bundle) }
+
+    /// The apps of the Dock, the only ones that are ever closed: not the ones that live in the menu bar or out of
+    /// sight, even while one of them shows in the Dock because its settings are open.
+    static func dockApps() -> [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.processIdentifier != getpid() && !isAgent($0) && $0.bundleIdentifier.map { !own.contains($0) } ?? false }
+    }
+
+    /// An app made to live in the menu bar or in the background, as its own bundle says.
+    private static func isAgent(_ app: NSRunningApplication) -> Bool {
+        guard let info = app.bundleURL.flatMap({ Bundle(url: $0) })?.infoDictionary else { return false }
+        return ["LSUIElement", "LSBackgroundOnly"].contains { key in
+            (info[key] as? NSNumber)?.boolValue ?? ["1", "true", "yes"].contains((info[key] as? String ?? "").lowercased())
+        }
+    }
+
+    /// The running apps that a layout closes. One with a window on a display that the setup leaves alone stays:
+    /// any window counts, also full screen, hidden or on another desktop.
+    static func strangers(keeping wanted: Set<String>, _ match: Match) -> [NSRunningApplication] {
+        let used = Set(match.screens.values.map(\.id))
+        let unused = Screens.connected().filter { !used.contains($0.id) }.map(\.frame)
+        var elsewhere: Set<pid_t> = []
+        if !unused.isEmpty {
+            for w in CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? [] {
+                guard w[kCGWindowLayer as String] as? Int == 0, let pid = w[kCGWindowOwnerPID as String] as? pid_t, let bounds = w[kCGWindowBounds as String],
+                      let frame = CGRect(dictionaryRepresentation: bounds as! CFDictionary), frame.width >= 50, frame.height >= 50,
+                      unused.contains(where: { $0.contains(CGPoint(x: frame.midX, y: frame.midY)) }) else { continue }
+                elsewhere.insert(pid)
+            }
+        }
+        return dockApps().filter { isStranger($0.bundleIdentifier ?? "", keeping: wanted) && !elsewhere.contains($0.processIdentifier) }
+    }
+
+    /// The process is asked, not the app's own record of it, which only changes while the main thread is free.
+    private static func isAlive(_ app: NSRunningApplication) -> Bool { kill(app.processIdentifier, 0) == 0 }
+
+    static func name(of bundle: String) -> String {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? bundle
     }
 
     struct Goal { let space: Space; let frame: CGRect }
@@ -429,13 +504,15 @@ enum Engine {
     }
 
     /// Opens apps without bringing them forward: activating one could jump to another desktop.
-    private static func start(_ bundles: [String], arguments: [String: [String]] = [:]) {
+    /// The hidden ones had no window when the layout was recorded: they start without showing one.
+    private static func start(_ bundles: [String], arguments: [String: [String]] = [:], hidden: Set<String> = []) {
         let group = DispatchGroup()
         for bundle in bundles {
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { continue }
             let options = NSWorkspace.OpenConfiguration()
             options.arguments = arguments[bundle] ?? []
             options.activates = false
+            options.hides = hidden.contains(bundle)
             group.enter()
             NSWorkspace.shared.openApplication(at: url, configuration: options) { _, _ in group.leave() }
         }

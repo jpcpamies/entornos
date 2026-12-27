@@ -82,9 +82,20 @@ struct WindowSpec: Codable, Identifiable, Equatable {
 struct Layout: Codable, Equatable {
     var windows: [WindowSpec] = []
     var visible: [String: Int] = [:]   // slot → desktop left in view at the end
-    var desktops: [String: Int]?       // slot → how many desktops it has; nil in what was saved before 0.2
+    var desktops: [String: Int]?       // slot → how many desktops it has; what was saved before 0.2 gets it when read
+    var apps: [String]?                // the apps that were running when it was recorded, with windows or not;
+                                       // nil in what was saved before 0.4: then no app is closed
 
     func highest(_ slot: String) -> Int { windows.filter { $0.slot == slot }.map(\.desktop).max() ?? 0 }
+
+    /// How many desktops a display has in this layout. It never depends on the desktops that happen to be open.
+    func count(_ slot: String) -> Int { min(Desktops.most, max(desktops?[slot] ?? 1, highest(slot), visible[slot] ?? 1, 1)) }
+
+    /// The same, or nil for a display whose desktops were never recorded: then none is closed on a guess.
+    func recorded(_ slot: String) -> Int? { desktops?[slot] == nil ? nil : count(slot) }
+
+    /// The apps that stay open with this layout; nil when it does not know.
+    var keeps: Set<String>? { apps.map { Set($0).union(windows.map(\.bundleID)) } }
 }
 
 struct WorkEnvironment: Codable, Identifiable, Equatable {
@@ -106,8 +117,19 @@ struct Library: Codable {
         l.setups.removeAll { $0.slots.isEmpty }
         for i in l.environments.indices {
             for key in l.environments[i].layouts.keys {
-                l.environments[i].layouts[key]!.desktops = l.environments[i].layouts[key]!.desktops?.mapValues { min(Desktops.most, max(1, $0)) }
-                for j in l.environments[i].layouts[key]!.windows.indices { l.environments[i].layouts[key]!.windows[j].desktop = min(Desktops.most, max(1, l.environments[i].layouts[key]!.windows[j].desktop)) }
+                var layout = l.environments[i].layouts[key]!
+                layout.desktops = layout.desktops?.mapValues { min(Desktops.most, max(1, $0)) }
+                for j in layout.windows.indices { layout.windows[j].desktop = min(Desktops.most, max(1, layout.windows[j].desktop)) }
+                // A display with no desktops recorded (all of them before 0.2; later, one that was not connected)
+                // gets the ones its tab was saved with, once and for all. Until 0.4 the map showed the desktops
+                // open at each moment, as if the environment changed on its own.
+                let tab = Dictionary(l.setups.first { $0.id == key }?.slots.map { ($0.id, $0.desktops) } ?? [], uniquingKeysWith: { a, _ in a })
+                var desktops = layout.desktops ?? [:]
+                for slot in Set(tab.keys).union(layout.windows.map(\.slot)).union(layout.visible.keys) where desktops[slot] == nil {
+                    desktops[slot] = min(Desktops.most, max(tab[slot] ?? 1, layout.count(slot)))
+                }
+                layout.desktops = desktops
+                l.environments[i].layouts[key] = layout
             }
         }
         return l
@@ -161,12 +183,13 @@ enum Matcher {
 enum Planner {
     /// Same windows on other monitors. What still has its display stays; the main display's windows go to the
     /// new main one; the rest fill empty desktops, biggest display first, and then get new ones: windows are
-    /// never piled up, since opening the layout adds the desktops it needs.
+    /// never piled up, since opening the layout adds the desktops it needs. A display keeps the desktops the
+    /// layout has for it; one that the layout does not know starts with the ones its slot says.
     static func adapt(_ layout: Layout, from old: [Slot], to new: [Slot]) -> Layout {
         guard !new.isEmpty else { return Layout() }
         var out = Layout(windows: [], visible: layout.visible.filter { v in new.contains { $0.id == v.key } })
         var load: [String: Int] = [:]
-        var count = Dictionary(new.map { ($0.id, layout.desktops?[$0.id] ?? $0.desktops) }, uniquingKeysWith: { a, _ in a })
+        var count = Dictionary(new.map { ($0.id, layout.recorded($0.id) ?? max($0.desktops, layout.count($0.id))) }, uniquingKeysWith: { a, _ in a })
         func key(_ s: String, _ d: Int) -> String { "\(s)#\(d)" }
         func put(_ w: WindowSpec, _ slot: Slot, _ desktop: Int, keepPlace: Bool) {
             var w = w
@@ -195,7 +218,8 @@ enum Planner {
             let (s, d) = all.last { load[key($0.0.id, $0.1), default: 0] == least }!
             put(w, s, d, keepPlace: false)
         }
-        if layout.desktops != nil { out.desktops = count }
+        out.desktops = count
+        out.apps = layout.apps
         return out
     }
 }
