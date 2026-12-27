@@ -42,7 +42,26 @@ check(Set(["a", "b", "c", "d"].map { at(less, $0) }) == ["BIG1", "BIG3", "builti
 check(less.visible == ["BIG": 2], "a display that is gone leaves no desktop to show")
 let office2 = Planner.adapt(layout, from: full.slots, to: work.slots)
 check(office2.windows.count == 8 && at(office2, "e") == "any-12", "at work the main window goes to the main monitor")
-check(office2.windows.allSatisfy { x in work.slots.contains { $0.id == x.slot && (1...$0.desktops).contains(x.desktop) } }, "every window lands on a desktop that exists")
+check(Set(office2.windows.map { "\($0.slot)#\($0.desktop)" }).count == 8, "with fewer desktops than windows, new desktops instead of piles")
+check(office2.desktops == nil, "a layout with no recorded desktops does not make them up")
+var counted = layout; counted.desktops = ["BIG": 3, "SIDE": 4, "builtin": 3, "ipad": 2]
+let onePad = [big, mac].map(Slot.init) + [Slot(screen("PAD", .ipad, 1194, 834, desktops: 1))]
+let less2 = Planner.adapt(counted, from: full.slots, to: onePad)
+check(at(less2, "h") == "ipad2" && less2.desktops?["ipad"] == 2, "an iPad with one desktop still gets its two windows on two desktops")
+check(Set(less2.windows.map { "\($0.slot)#\($0.desktop)" }).count == 8 && less2.windows.allSatisfy { $0.desktop <= less2.desktops![$0.slot]! }, "and nothing is piled up elsewhere")
+let alone = Planner.adapt(counted, from: full.slots, to: [Slot(mac)])
+check(alone.windows.count == 8 && Set(alone.windows.map(\.desktop)).count == 8 && at(alone, "f") == "builtin2", "on the Mac alone, every window gets a desktop of its own")
+
+// Desktops to add and to close.
+check(Desktops.plan(configured: 2, highestUsed: 2, now: 1) == (1, 0), "one missing is added")
+check(Desktops.plan(configured: 2, highestUsed: 1, now: 5) == (0, 3), "the spare ones are closed")
+check(Desktops.plan(configured: 3, highestUsed: 2, now: 3) == (0, 0), "the exact number is left alone")
+check(Desktops.plan(configured: nil, highestUsed: 2, now: 5) == (0, 0) && Desktops.plan(configured: nil, highestUsed: 4, now: 2) == (2, 0), "with no recorded number nothing is closed, but what is missing is added")
+check(Desktops.plan(configured: 1, highestUsed: 3, now: 4) == (0, 1), "a desktop with windows of the environment is never closed")
+check(Desktops.plan(configured: 40, highestUsed: 1, now: 3) == (13, 0), "never more than macOS allows")
+let before02 = #"{"version":1,"setups":[],"environments":[{"id":"e","name":"x","layouts":{"s":{"windows":[],"visible":{"a":2}}}}]}"#
+let old02 = Disk.read(Data(before02.utf8)) { _ in false }
+check(old02.problem == nil && old02.library.environments.first?.layouts["s"]?.desktops == nil && old02.library.environments.first?.layouts["s"]?.visible == ["a": 2], "a file saved before desktops were counted still reads")
 check(Planner.adapt(layout, from: full.slots, to: full.slots).windows.count == 8, "same monitors, same windows")
 
 let area = CGRect(x: -3114, y: 0, width: 1920, height: 1080)
