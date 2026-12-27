@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private enum Spot { case centre, bottom }
     private var home: NSScreen?
     private let snapshotPath: String?
+    private var front: Date?                 // since when the window has the keyboard
     private let state: AppState
 
     init(snapshotPath: String?) {
@@ -172,6 +173,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let y = spot == .centre ? area.midY - size.height / 2 : area.minY + 60
         window.setFrameOrigin(Fit.origin(NSPoint(x: area.midX - size.width / 2, y: y), size, in: area))
     }
+
+    /// Someone typing elsewhere when the window comes forward may press Return on it without meaning to, and
+    /// opening an environment closes apps: Return counts only after a moment in front.
+    func windowDidBecomeKey(_ n: Notification) {
+        let since = Date()
+        front = since
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if self.front == since { self.state.takesReturn = true } }
+    }
+    func windowDidResignKey(_ n: Notification) { front = nil; state.takesReturn = false }
 
     /// Later changes of size (a notice) keep the window where the user left it, but whole.
     func windowDidResize(_ n: Notification) {

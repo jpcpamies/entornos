@@ -97,7 +97,7 @@ struct MainView: View {
     }
 
     private func mainButton(_ label: String, action: @escaping () -> Void) -> some View {
-        Button(label, action: action).keyboardShortcut(.defaultAction).buttonStyle(Pill(primary: true)).unmarked()
+        Button(label, action: action).keyboardShortcut(state.takesReturn ? .defaultAction : nil).buttonStyle(Pill(primary: true)).unmarked()
     }
 
     private var isEmpty: Bool { state.environment == nil || state.layout.layout.windows.isEmpty }

@@ -17,6 +17,7 @@ final class AppState: ObservableObject {
     @Published var setupID: String = ""
     @Published var running: String?          // progress line while an environment opens
     @Published var notice: Notice?
+    @Published var takesReturn = false       // Return opens the environment, once the window has been in front a moment
     @Published private(set) var reading = false      // while what is open is being read
     let persistent: Bool                     // false for made-up data: nothing is read from the Mac nor written
     private let writable: Bool               // false when the saved file could not be read: it is never written over
