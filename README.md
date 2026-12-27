@@ -142,7 +142,7 @@ El ejecutable de dentro de la app acepta estas opciones. Escriben y terminan:
 - `--plan "Nombre"`: qué haría al abrir ese entorno, sin hacerlo.
 - `--open "Nombre"`: lo abre. Con `--setup "Pestaña"`, en esas pantallas; también vale para `--plan`.
 - `--arrange`: abre en los Ajustes del Sistema el panel para recolocar las pantallas.
-- `--snapshot salida.png`: dibuja la ventana con datos inventados, sin tocar datos ni buscar actualizaciones.
+- `--snapshot salida.png`: dibuja la ventana con datos inventados, sin tocar datos ni buscar actualizaciones. Con `--dark`, en modo oscuro.
 
 Con la variable `ENTORNOS_DATA` usan otra carpeta de datos.
 
@@ -157,7 +157,7 @@ Con la variable `ENTORNOS_DATA` usan otra carpeta de datos.
   - `Engine.swift`: leer lo abierto y colocar cada ventana.
   - `Access.swift`: el ayudante para dar el permiso de Accesibilidad.
   - `AppState.swift`, `MainView.swift`, `MapView.swift` y `main.swift`: la ventana y los menús.
-- `src/icon.svg`: dibujo del icono; `src/AppIcon.icns` es el que lleva la app.
+- `src/icon.svg`: dibujo del icono; `src/AppIcon.icns` es el que lleva la app. `src/logo.svg` y `src/logo.png`: el mismo dibujo sin placa, para el lateral.
 - `src/dmg-background.swift` y `src/dmg-guide.html`: fondo y guía de la imagen de disco.
 - `scripts/`: compilar, probar y publicar.
 - `tests/`: las comprobaciones de la lógica.

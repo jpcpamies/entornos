@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## 0.4.4 — 2026-12-27
+
+- La ventana sigue el modo claro u oscuro del Mac y cambia con él al momento. En claro se ve igual que antes.
+- El dibujo del icono, sin su placa, a la izquierda de «Entornos» en el lateral.
+
 ## 0.4.3 — 2026-12-27
 
 - Icono nuevo.
