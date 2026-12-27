@@ -44,7 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.collectionBehavior = [.moveToActiveSpace]
-        window.backgroundColor = .clear
+        window.backgroundColor = .white
+        window.appearance = NSAppearance(named: .aqua)      // light also in dark mode, as the rest of the family
         let host = NSHostingController(rootView: MainView(state: state, onOpen: { [weak self] in self?.open() },
                                                           onUpdates: { [weak self] in self?.checkForUpdates() }))
         host.sizingOptions = [.preferredContentSize]

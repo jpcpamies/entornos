@@ -34,7 +34,7 @@ private struct SlotView: View {
         let rows = (slot.desktops + columns - 1) / columns
         VStack(spacing: 4) {
             HStack(spacing: 3) {
-                Text(slot.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                Text(slot.name).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
                 if hover, canChange {
                     step("minus", "Un escritorio menos en \(slot.name)", -1).disabled(slot.desktops <= 1)
                     step("plus", "Un escritorio más en \(slot.name)", 1).disabled(slot.desktops >= Desktops.most)
@@ -55,8 +55,8 @@ private struct SlotView: View {
         }
         .padding(6)
         .onHover { hover = $0 }
-        .background(RoundedRectangle(cornerRadius: 10).fill(accent.opacity(slot.isMain ? 0.26 : 0.12)))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(accent.opacity(slot.isMain ? 0.7 : 0.35)))
+        .background(RoundedRectangle(cornerRadius: 14).fill(slot.isMain ? Style.accentSoft : Style.banner))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(slot.isMain ? Style.accentLine : Style.line))
         .contextMenu {
             if canChange {
                 if slot.desktops < Desktops.most { Button("Un escritorio más") { state.changeDesktops(slot, by: 1) } }
@@ -71,8 +71,8 @@ private struct SlotView: View {
     }
 
     private func step(_ symbol: String, _ label: String, _ n: Int) -> some View {
-        Button { state.changeDesktops(slot, by: n) } label: { Image(systemName: symbol + ".circle.fill").font(.system(size: 12)).foregroundStyle(accent).contentShape(Rectangle()) }
-            .buttonStyle(.plain).help(label).accessibilityLabel(label)
+        Button { state.changeDesktops(slot, by: n) } label: { Image(systemName: symbol + ".circle.fill").font(.system(size: 12)).foregroundStyle(Style.accent).contentShape(Rectangle()) }
+            .buttonStyle(.plain).unmarked().help(label).accessibilityLabel(label)
     }
 }
 
@@ -87,8 +87,9 @@ private struct DesktopCell: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 6).fill(target ? accent.opacity(0.45) : Color(nsColor: .windowBackgroundColor).opacity(0.75))
-            Text("\(desktop)").font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary).padding(3)
+            RoundedRectangle(cornerRadius: 9).fill(target ? Style.accentLine : .white)
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(target ? Style.accent : slot.isMain ? Style.hex(0xE2DCFF) : Style.line))
+            Text("\(desktop)").font(.system(size: 9.5)).foregroundStyle(Style.faint).padding(EdgeInsets(top: 4, leading: 6, bottom: 0, trailing: 0))
             GeometryReader { geo in
                 let perRow = max(1, Int((geo.size.width + 3) / 29))
                 if windows.count == 1 { NamedIcon(state: state, spec: windows[0], size: geo.size).frame(width: geo.size.width, height: geo.size.height) }
@@ -103,8 +104,8 @@ private struct DesktopCell: View {
             }
             .padding(EdgeInsets(top: 10, leading: 3, bottom: 3, trailing: 3))
             if hover || adding, state.environment != nil {
-                Button { adding = true } label: { Image(systemName: "plus.circle.fill").font(.system(size: 13)).foregroundStyle(accent) }
-                    .buttonStyle(.plain).padding(2).frame(maxWidth: .infinity, alignment: .trailing)
+                Button { adding = true } label: { Image(systemName: "plus.circle.fill").font(.system(size: 13)).foregroundStyle(Style.accent) }
+                    .buttonStyle(.plain).unmarked().padding(3).frame(maxWidth: .infinity, alignment: .trailing)
                     .accessibilityLabel("Añadir app a \(slot.name), escritorio \(desktop)")
                     .popover(isPresented: $adding) {
                         AppPicker { app in
@@ -137,7 +138,7 @@ private struct NamedIcon: View {
     /// Browsers, the Finder, OBS and Claude say what they show; the rest, the app.
     private var name: some View {
         Text((Contents.isBrowser(spec.bundleID) || spec.bundleID == Contents.finder ? spec.title : nil) ?? spec.insideName ?? spec.appName)
-            .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+            .font(.system(size: 10.5)).foregroundStyle(Style.muted).lineLimit(2)
     }
 }
 
@@ -194,17 +195,17 @@ private struct WindowEditor: View {
                 Text("Derecha").tag(Place.Kind.right)
                 if spec.place.rect != nil { Text("La guardada").tag(Place.Kind.exact) }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.segmented).unmarked()
             if profiles.count > 1 {
                 Picker("Perfil", selection: $spec.profile) {
                     Text("El último usado").tag(String?.none)
                     ForEach(profiles) { Text($0.name).tag(String?.some($0.id)) }
-                }
+                }.unmarked()
             }
             if Contents.isBrowser(spec.bundleID) {
-                Text("Páginas que abre, una por línea").font(.system(size: 12)).foregroundStyle(.secondary)
+                Text("Páginas que abre, una por línea").font(.system(size: 13)).foregroundStyle(Style.muted)
                 TextEditor(text: $urls).font(.system(size: 12, design: .monospaced)).frame(height: 90)
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.15)))
+                    .padding(6).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Style.outline))
             }
             if spec.bundleID == Contents.finder {
                 HStack {
@@ -214,7 +215,7 @@ private struct WindowEditor: View {
                         let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false
                         p.level = .modalPanel
                         if p.runModal() == .OK { spec.folder = p.url?.path; spec.title = p.url?.lastPathComponent }
-                    }
+                    }.buttonStyle(Pill(small: true)).unmarked()
                 }
             }
             if Inside.knows(spec.bundleID) {
@@ -223,21 +224,22 @@ private struct WindowEditor: View {
                          ?? (spec.bundleID == Inside.obs ? "Sin escena grabada" : "Sin conversación grabada"))
                         .font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    if spec.inside != nil { Button("No cambiarla al abrir") { spec.inside = nil } }
+                    if spec.inside != nil { Button("No cambiarla al abrir") { spec.inside = nil }.buttonStyle(Pill(small: true)).unmarked() }
                 }
             }
             HStack {
-                Button("Quitar del entorno", role: .destructive) { done(nil) }
+                Button("Quitar del entorno", role: .destructive) { done(nil) }.buttonStyle(Pill(small: true)).unmarked()
                 Spacer()
                 Button("Hecho") {
                     let list = urls.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                         .map { $0.contains(":") ? $0 : "https://" + $0 }
                     if list != spec.urls { spec.urls = list; spec.title = nil }
                     done(spec)
-                }.keyboardShortcut(.defaultAction)
+                }.keyboardShortcut(.defaultAction).buttonStyle(Pill(primary: true, small: true)).unmarked()
             }
         }
-        .padding(16).frame(width: 380)
+        .foregroundStyle(Style.text).tint(Style.accent)
+        .padding(18).frame(width: 400).background(Color.white.scaleEffect(1.5))
     }
 }
 
@@ -274,18 +276,23 @@ private struct AppPicker: View {
     @State private var query = ""
     var body: some View {
         VStack(spacing: 8) {
-            TextField("Buscar app", text: $query).textFieldStyle(.roundedBorder)
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Style.icon)
+                TextField("Buscar app", text: $query).textFieldStyle(.plain)
+            }
+            .font(.system(size: 13.5)).padding(.horizontal, 12).frame(height: 34)
+            .overlay(RoundedRectangle(cornerRadius: 17, style: .circular).strokeBorder(Style.outline))
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(Apps.installed.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }) { app in
                         Button { pick(app) } label: {
                             HStack { Image(nsImage: Apps.icon(app.id)).resizable().frame(width: 20, height: 20); Text(app.name).font(.system(size: 13)); Spacer() }
                                 .padding(4).contentShape(Rectangle())
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(.plain).unmarked()
                     }
                 }
             }
         }
-        .padding(12).frame(width: 260, height: 320)
+        .foregroundStyle(Style.text).padding(12).frame(width: 270, height: 330).background(Color.white.scaleEffect(1.5))
     }
 }
