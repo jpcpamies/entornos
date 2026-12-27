@@ -17,14 +17,14 @@ final class AppState: ObservableObject {
     @Published var setupID: String = ""
     @Published var running: String?          // progress line while an environment opens
     @Published var notice: Notice?
-    @Published private(set) var guide: Bool          // the three steps, in view until dismissed
+    @Published private(set) var guide = false   // the three steps, only when asked for
     @Published private(set) var reading = false      // while what is open is being read
     let persistent: Bool                     // false for made-up data: nothing is read from the Mac nor written
     private let writable: Bool               // false when the saved file could not be read: it is never written over
     private var transient: Setup?            // monitors connected now that match no saved setup
     private let stop = Flag()
     private var escape: [Any] = []
-    private var before: (environment: String, setup: String, layout: Layout?)?   // what «Así» replaced last
+    private var before: (environment: String, setup: String, layout: Layout?)?   // what recording replaced last
     private var observer: NSObjectProtocol?
     var askAccess: () -> Void = {}           // shows how to give the Accessibility permission
 
@@ -35,7 +35,6 @@ final class AppState: ObservableObject {
         library = loaded.library
         screens = Screens.connected()
         persistent = true
-        guide = !UserDefaults.standard.bool(forKey: "guideSeen")
         writable = loaded.writable
         detect()
         if let problem = loaded.problem { notice = Notice(text: problem, isProblem: true) }
@@ -58,10 +57,7 @@ final class AppState: ObservableObject {
         detect()
     }
 
-    func showGuide(_ on: Bool) {
-        guide = on
-        if persistent { UserDefaults.standard.set(!on, forKey: "guideSeen") }
-    }
+    func showGuide(_ on: Bool) { guide = on }
 
     // MARK: setups
 
@@ -214,18 +210,18 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// «Así»: what is open right now becomes this environment's layout for the connected monitors.
+    /// «Grabar entorno»: what is open right now becomes this environment's layout for the connected monitors.
     func saveAsIs() {
         guard let id = environmentID else { return }
         capture({ self.match }) { [self] used, layout, problems, outside in
             guard environment?.id == id, setupID == used.setup.id else {
-                notice = Notice(text: "No he grabado nada: el entorno o las pantallas elegidas han cambiado mientras leía. Vuelve a pulsar «Grabar así».", isProblem: true)
+                notice = Notice(text: "No he grabado nada: el entorno o las pantallas elegidas han cambiado mientras leía. Vuelve a pulsar «Grabar entorno».", isProblem: true)
                 return
             }
             keepTransient()
             before = (id, used.setup.id, environment?.layouts[used.setup.id])
             editLayout { $0 = layout }
-            notice = Notice(text: (["Grabado así: \(layout.windows.count) ventanas en «\(used.setup.name)»."]
+            notice = Notice(text: (["Grabado: \(layout.windows.count) ventanas en «\(used.setup.name)»."]
                                     + (outside > 0 ? ["\(outside) en pantallas que «\(used.setup.name)» no usa se quedan fuera."] : []) + problems).joined(separator: "\n"),
                             isProblem: !problems.isEmpty, canUndo: true)
         }

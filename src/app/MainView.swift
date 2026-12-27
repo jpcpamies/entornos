@@ -42,7 +42,7 @@ struct MainView: View {
             Divider()
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if state.guide || state.environment == nil { guide }
+                if state.guide { guide }
                 tabs
                 MapView(state: state).frame(height: 310)
                 if let n = state.notice { noticeView(n) }
@@ -81,7 +81,7 @@ struct MainView: View {
     private var summary: String {
         guard state.environment != nil else { return "Un entorno es un conjunto de apps con cada ventana en su sitio." }
         let l = state.layout, n = l.layout.windows.count, screens = Set(l.layout.windows.map(\.slot)).count
-        if n == 0 { return "Aún está vacío: coloca tus ventanas y pulsa «Grabar así», o añade apps con el «+» de cada escritorio." }
+        if n == 0 { return "Aún está vacío: coloca tus ventanas y pulsa «Grabar entorno», o añade apps con el «+» de cada escritorio." }
         let what = "\(n) \(n == 1 ? "ventana" : "ventanas") en \(screens) \(screens == 1 ? "pantalla" : "pantallas")"
         return l.suggested ? what + " · reparto propuesto, sin guardar" : what
     }
@@ -90,12 +90,10 @@ struct MainView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 18) {
                 step(1, "Coloca", "Abre tus apps y deja cada ventana en la pantalla y el escritorio que quieras.")
-                step(2, "Graba", "Pulsa «Grabar así», abajo. El entorno recuerda qué hay abierto y dónde.")
+                step(2, "Graba", "Pulsa «Grabar entorno», abajo. El entorno recuerda qué hay abierto y dónde.")
                 step(3, "Abre", "Otro día, pulsa «Abrir» y todo vuelve a su sitio.")
             }
-            if state.environment != nil {
-                HStack { Spacer(); Button("Entendido") { state.showGuide(false) }.controlSize(.small) }
-            }
+            HStack { Spacer(); Button("Entendido") { state.showGuide(false) }.controlSize(.small) }
         }
         .padding(12).background(RoundedRectangle(cornerRadius: 10).fill(accent.opacity(0.10)))
     }
@@ -218,7 +216,7 @@ struct MainView: View {
                 Spacer()
                 if state.layout.suggested, !state.layout.layout.windows.isEmpty { Button("Guardar propuesta") { state.editLayout { _ in } } }
                 if state.match != nil {
-                    Button("Grabar así") { state.saveAsIs() }.disabled(state.reading)
+                    Button("Grabar entorno") { state.saveAsIs() }.disabled(state.reading)
                         .help("Guarda en este entorno lo que tienes abierto ahora, tal como está. Se puede deshacer.")
                 }
             }
@@ -227,7 +225,7 @@ struct MainView: View {
 
     private var hint: String {
         if !state.unused.isEmpty { return "Con «\(state.setup?.name ?? "")» elegido se usan solo estas pantallas. Las demás no se tocan." }
-        if state.match != nil { return "¿Has cambiado algo de sitio? «Grabar así» guarda lo que tienes abierto ahora." }
+        if state.match != nil { return "¿Has cambiado algo de sitio? «Grabar entorno» guarda lo que tienes abierto ahora." }
         return "Arrastra una app a otro escritorio, o haz clic en ella para ajustarla."
     }
 
