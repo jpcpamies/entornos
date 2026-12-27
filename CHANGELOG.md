@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## 0.3.1 — 2026-12-27
+
+- La ventana pasa detrás cuando haces clic en otra, como cualquier otra. Solo se queda encima mientras coloca las ventanas.
+- Si un entorno se grabó con una versión anterior a la 0.2.0, la app avisa de que hay que grabarlo otra vez.
+- Fuera los tres pasos de ayuda y su enlace «Cómo funciona».
+
 ## 0.3.0 — 2026-12-27
 
 - OBS vuelve a la escena que tenía marcada al grabar el entorno. Si está grabando, emitiendo o con la cámara virtual en marcha, la app no la toca y lo avisa.
