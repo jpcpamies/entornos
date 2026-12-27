@@ -227,7 +227,7 @@ enum Demo {
         let travel = Setup(name: "Solo el Mac", slots: [Slot(screens[1])])
         func w(_ id: String, _ name: String, _ slot: String, _ d: Int) -> WindowSpec { WindowSpec(bundleID: id, appName: name, slot: slot, desktop: d) }
         let layout = Layout(windows: [w("com.apple.Safari", "Safari", "A", 1), w("com.apple.Notes", "Notas", "A", 2), w("com.apple.iCal", "Calendario", "A", 2),
-                                      w("com.apple.mail", "Mail", "A", 3), w("com.apple.finder", "Finder", "builtin", 1), w("com.apple.Music", "Música", "builtin", 2)])
+                                      w("com.apple.mail", "Mail", "A", 3), w("com.apple.finder", "Finder", "builtin", 1), w("com.apple.Music", "Música", "builtin", 2)], desktops: ["A": 3, "builtin": 2])
         return AppState(demo: Library(setups: [home, travel], environments: [
             WorkEnvironment(name: "Escritura", layouts: [home.id: layout]), WorkEnvironment(name: "Reuniones"),
         ]), screens: screens)
