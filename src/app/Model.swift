@@ -75,6 +75,7 @@ struct WindowSpec: Codable, Identifiable, Equatable {
     var urls: [String] = []     // browsers: the tabs of this window
     var profile: String?        // browsers: the profile folder the window belongs to
     var folder: String?         // Finder: the folder it shows
+    var inside: String?         // OBS: its scene; Claude: the address of its conversation
     var title: String?          // helps to tell windows of the same app apart
 }
 

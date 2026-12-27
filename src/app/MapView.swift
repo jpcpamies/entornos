@@ -134,9 +134,9 @@ private struct NamedIcon: View {
         else if size.width >= 80 { HStack(spacing: 5) { AppIcon(state: state, spec: spec); name } }
         else { AppIcon(state: state, spec: spec) }
     }
-    /// Browsers and the Finder say what they show; the rest, the app.
+    /// Browsers, the Finder, OBS and Claude say what they show; the rest, the app.
     private var name: some View {
-        Text((Contents.isBrowser(spec.bundleID) || spec.bundleID == Contents.finder ? spec.title : nil) ?? spec.appName)
+        Text((Contents.isBrowser(spec.bundleID) || spec.bundleID == Contents.finder ? spec.title : nil) ?? spec.insideName ?? spec.appName)
             .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
     }
 }
@@ -160,7 +160,17 @@ private struct AppIcon: View {
                 }
             } }
     }
-    private var detail: String { [spec.appName, spec.title ?? spec.folder ?? spec.urls.first].compactMap { $0 }.joined(separator: " · ") }
+    private var detail: String { [spec.appName, spec.insideName ?? spec.title ?? spec.folder ?? spec.urls.first].compactMap { $0 }.joined(separator: " · ") }
+}
+
+extension WindowSpec {
+    /// The scene, or the name of the conversation, when there is one to go back to.
+    var insideName: String? {
+        guard let inside else { return nil }
+        if bundleID == Inside.obs { return inside }
+        let name = title.map { $0.hasSuffix(" — Claude") ? String($0.dropLast(9)) : $0 }
+        return name.flatMap { $0.isEmpty || $0 == "Claude" ? nil : $0 } ?? "la grabada"
+    }
 }
 
 /// Position on the display, and what to open in browsers and the Finder. Passes nil to remove the window.
@@ -205,6 +215,15 @@ private struct WindowEditor: View {
                         p.level = .modalPanel
                         if p.runModal() == .OK { spec.folder = p.url?.path; spec.title = p.url?.lastPathComponent }
                     }
+                }
+            }
+            if Inside.knows(spec.bundleID) {
+                HStack {
+                    Text(spec.insideName.map { (spec.bundleID == Inside.obs ? "Escena: " : "Conversación: ") + $0 }
+                         ?? (spec.bundleID == Inside.obs ? "Sin escena grabada" : "Sin conversación grabada"))
+                        .font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    if spec.inside != nil { Button("No cambiarla al abrir") { spec.inside = nil } }
                 }
             }
             HStack {

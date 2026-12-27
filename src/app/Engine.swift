@@ -51,6 +51,10 @@ enum Engine {
         var layout = Layout(), problems: [String] = [], outside = 0
         let all = WindowServer.windows()
         let profiles = browserProfiles(all)
+        let inside = insides(all.filter { w in spaces[w.space].map { slotOf[$0.display] != nil } ?? false })
+        for w in all where w.bundleID == Inside.claude && inside[w.id] == nil && slotOf[spaces[w.space]?.display ?? ""] != nil {
+            problems.append("\(w.app): no he podido ver qué conversación tiene abierta")
+        }
         for (bundle, windows) in Dictionary(grouping: all, by: \.bundleID) {
             let contents = Contents.read(bundle)
             if contents == nil { problems.append("\(windows[0].app): macOS no me deja leer qué tiene abierto") }
@@ -64,13 +68,33 @@ enum Engine {
                 layout.windows.append(WindowSpec(bundleID: bundle, appName: w.app, slot: slot, desktop: space.desktop,
                                                  place: Place(window: w.frame, screen: screen.frame, menuBar: inset),
                                                  urls: content?.urls ?? [], profile: profiles[w.id],
-                                                 folder: content?.folder, title: content?.title ?? w.title))
+                                                 folder: content?.folder, inside: inside[w.id]?.value.flatMap { Inside.canRestore(bundle, $0) ? $0 : nil },
+                                                 title: content?.title ?? inside[w.id]?.title ?? w.title))
             }
         }
         layout.windows.sort { ($0.slot, $0.desktop, $0.appName) < ($1.slot, $1.desktop, $1.appName) }
         for s in spaces.values where s.isCurrent && s.isDesktop { if let slot = slotOf[s.display] { layout.visible[slot] = s.desktop } }
         layout.desktops = Dictionary(spaces.values.filter(\.isDesktop).compactMap { s in slotOf[s.display].map { ($0, 1) } }, uniquingKeysWith: +)
         return (layout, problems, outside)
+    }
+
+    /// What OBS and Claude show. Claude only tells with its desktop in view, so a hidden one is shown for a moment.
+    private static func insides(_ windows: [Win]) -> [Int: (value: String?, title: String?)] {
+        var out: [Int: (value: String?, title: String?)] = [:]
+        func look(_ w: Win) -> Bool {
+            guard let value = Inside.read(w) else { return false }
+            out[w.id] = (value, WindowServer.element(for: w.id, pid: w.pid).flatMap(WindowServer.title) ?? w.title)
+            return true
+        }
+        let hidden = windows.filter { Inside.knows($0.bundleID) && !look($0) && $0.bundleID == Inside.claude }
+        guard !hidden.isEmpty, AXIsProcessTrusted() else { return out }
+        let inView = WindowServer.spaces().filter(\.isCurrent), pointer = CGEvent(source: nil)?.location
+        for (space, group) in Dictionary(grouping: hidden, by: \.space) where WindowServer.show(space) {
+            for w in group { _ = wait(2, { false }, { look(w) ? true : nil }) }
+        }
+        for s in inView { _ = WindowServer.show(s.id) }
+        if let pointer { CGWarpMouseCursorPosition(pointer) }
+        return out
     }
 
     /// The profile of each browser window. It comes at the end of the title the app gives, and apps only give
@@ -208,7 +232,9 @@ enum Engine {
         let asked = groups.filter { bundle, specs in !blocked.contains(bundle) && installed(bundle) && specs.contains { chosen[$0.id] == nil } }.map(\.key)
         let wasRunning = Set(asked.filter { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty })
         if !asked.isEmpty { report("Abriendo apps…") }
-        start(asked.filter { !wasRunning.contains($0) || !(Contents.isBrowser($0) || $0 == Contents.finder) })
+        // OBS takes its scene when it starts.
+        let scene = groups[Inside.obs]?.first?.inside.flatMap { Inside.canRestore(Inside.obs, $0) ? $0 : nil }
+        start(asked.filter { !wasRunning.contains($0) || !(Contents.isBrowser($0) || $0 == Contents.finder) }, arguments: scene.map { [Inside.obs: ["--scene", $0]] } ?? [:])
         for (bundle, specs) in groups {
             let missing = specs.filter { chosen[$0.id] == nil }
             guard !missing.isEmpty, asked.contains(bundle), !cancelled() else { continue }
@@ -236,7 +262,22 @@ enum Engine {
             } else { outcome.placed.append(job.spec.appName) }
         }
 
-        // 3. Leave in view the desktops that were in view.
+        // 3. The scene of OBS and the conversation of Claude, with their windows in place and in view.
+        for job in jobs where job.done && !cancelled() {
+            guard let value = job.spec.inside, Inside.canRestore(job.spec.bundleID, value), Inside.read(job.win) != value else { continue }
+            // Claude's links go to whichever of its windows it likes.
+            if job.spec.bundleID == Inside.claude, jobs.filter({ $0.spec.bundleID == Inside.claude }).count > 1 {
+                outcome.problems.append("\(job.spec.appName): con varias ventanas no puedo elegir la conversación de cada una"); break }
+            report(job.spec.bundleID == Inside.obs ? "Poniendo la escena de OBS…" : "Volviendo a la conversación de Claude…")
+            let problem = timed("scene and conversation", { () -> String? in
+                guard WindowServer.show(job.goal.space.id, cancelled: cancelled) else { return "no he podido cambiar de escritorio" }
+                return Inside.restore(job.win, value, cancelled: cancelled)
+            })
+            if let problem, !cancelled() { outcome.problems.append("\(job.spec.appName): \(problem)") }
+        }
+        outcome.cancelled = cancelled()
+
+        // 4. Leave in view the desktops that were in view.
         if !outcome.cancelled {
             for (slot, desktop) in layout.visible {
                 guard let id = match.screens[slot]?.id,
@@ -388,10 +429,12 @@ enum Engine {
     }
 
     /// Opens apps without bringing them forward: activating one could jump to another desktop.
-    private static func start(_ bundles: [String]) {
+    private static func start(_ bundles: [String], arguments: [String: [String]] = [:]) {
         let group = DispatchGroup()
-        for url in bundles.compactMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }) {
+        for bundle in bundles {
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { continue }
             let options = NSWorkspace.OpenConfiguration()
+            options.arguments = arguments[bundle] ?? []
             options.activates = false
             group.enter()
             NSWorkspace.shared.openApplication(at: url, configuration: options) { _, _ in group.leave() }
