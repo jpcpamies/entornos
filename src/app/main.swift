@@ -9,7 +9,7 @@
 //   Entornos --open "Name"        opens it from the terminal. Both take --setup "Name"; otherwise, the detected one.
 //                                 With ENTORNOS_TRACE set, it ends with where the time went.
 //   Entornos --snapshot out.png   draws the window with made-up data (add --real for the saved data; never for docs;
-//                                 --guide for the three steps; --access-guide for the permission helper).
+//                                 --access-guide for the permission helper).
 //   Entornos --access-guide       shows the permission helper although the permission is there.
 //
 // Updates: Sparkle (Contents/Frameworks) reads the feed named in Info.plist at launch and once a day,
@@ -42,7 +42,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.level = .floating
         window.collectionBehavior = [.moveToActiveSpace]
         window.backgroundColor = .clear
         let host = NSHostingController(rootView: MainView(state: state, onOpen: { [weak self] in self?.open() },
@@ -66,13 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     // MARK: permission
 
-    /// System Settings comes forward with the helper under it; the window steps back so as not to cover them.
+    /// System Settings comes forward, with the helper under it.
     private func askAccess(keep: Bool = false) {
-        window.level = .normal
         access.show(keep: keep) { [weak self] granted in
-            guard let self else { return }
-            self.window.level = .floating
-            guard granted else { return }
+            guard let self, granted else { return }
             self.state.accessGranted()
             NSApp.activate(ignoringOtherApps: true)
             self.window.makeKeyAndOrderFront(nil)
@@ -81,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     // MARK: updates
 
-    @objc private func checkForUpdates() { window.level = .normal; updater?.checkForUpdates(nil) }
+    @objc private func checkForUpdates() { updater?.checkForUpdates(nil) }
 
     /// No update window while windows are being placed: it would take the keyboard and the pointer.
     func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
@@ -101,11 +97,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         return .terminateNow
     }
     @objc private func toggleAutomaticUpdates() { updater?.updater.automaticallyChecksForUpdates.toggle() }
-
-    /// The window floats above every other: it stops doing so, or it would cover Sparkle's.
-    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState) {
-        window.level = .normal
-    }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleAutomaticUpdates) {
@@ -136,10 +127,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { snapshotPath == nil }
     func applicationDidBecomeActive(_ n: Notification) { state.refresh() }
 
-    /// While windows are being placed the window stays in view on every desktop, at the bottom of the main display.
+    /// While windows are being placed the window stays in view above the rest and on every desktop, at the bottom
+    /// of the main display. Otherwise it is a window like any other, and goes behind the one that is clicked.
     private func open() {
         state.open { [weak self] result in
             guard let self else { return }
+            self.window.level = .normal
             self.window.collectionBehavior = [.moveToActiveSpace]
             if !result.cancelled, result.problems.isEmpty {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { if self.state.running == nil, self.state.notice?.isProblem != true { self.window.close() } }
@@ -147,6 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             DispatchQueue.main.async { self.show() }
         }
         guard state.running != nil else { return }
+        window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .stationary]
         DispatchQueue.main.async {
             if let main = NSScreen.screens.first { self.place(.bottom, on: main) }
@@ -173,7 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.setFrameOrigin(Fit.origin(NSPoint(x: area.midX - size.width / 2, y: y), size, in: area))
     }
 
-    /// Later changes of size (a notice, the guide) keep the window where the user left it, but whole.
+    /// Later changes of size (a notice) keep the window where the user left it, but whole.
     func windowDidResize(_ n: Notification) {
         guard snapshotPath == nil else { return }
         if Date() < settled { return moveToSpot() }
@@ -186,10 +180,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         state.refresh()
         let mouse = NSEvent.mouseLocation
         if let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.screens.first { place(.centre, on: screen) }
-        window.level = .floating
         NSApp.activate(ignoringOtherApps: true)
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()       // in front once, even if macOS does not make the app active
     }
 
     private func snapshot(to path: String) {
