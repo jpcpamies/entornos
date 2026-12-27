@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## 0.4.0 — 2026-12-27
+
+- Un entorno ya no cambia solo. El mapa enseña los escritorios que grabaste, no los que tienes abiertos, y «Abrir» vuelve siempre a ese número. Solo cambia al grabarlo o al editarlo en el mapa.
+- «Abrir» cierra las apps que no son del entorno. Se lo pide como el Dock: la que tenga cambios sin guardar pregunta antes. Si sigue abierta al terminar, la app la trae delante y la enseña en su aviso con su icono, su nombre y un botón para ir a ella.
+- Un entorno recuerda también las apps abiertas sin ventana, y las vuelve a abrir ocultas.
+- Los entornos grabados antes de esta versión no cierran ninguna app hasta que pulses «Grabar entorno».
+
 ## 0.3.1 — 2026-12-27
 
 - La ventana pasa detrás cuando haces clic en otra, como cualquier otra. Solo se queda encima mientras coloca las ventanas.

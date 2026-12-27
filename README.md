@@ -25,13 +25,15 @@
 
 1. Deja tus apps como las quieres: cada ventana en su pantalla y en su escritorio.
 2. Abre Entornos y crea un entorno con lo que tienes abierto. Si luego cambias algo, **Grabar entorno** lo actualiza.
-3. Otro día, abre Entornos, elige el entorno y pulsa **Abrir**. La app abre lo que falte y lleva cada ventana a su sitio.
+3. Otro día, abre Entornos, elige el entorno y pulsa **Abrir**. La app abre lo que falte, lleva cada ventana a su sitio y cierra las apps que no son del entorno.
 
 - **Entornos con nombre.** Tantos como quieras: uno para escribir, otro para grabar, otro para reuniones.
 - **Monitores en pestañas.** Cada combinación de pantallas es una pestaña, y la conectada se detecta sola. Un entorno guarda un reparto por pestaña: el de casa con todos los monitores, el del portátil solo. Con una combinación nueva, la app propone un reparto y tú lo corriges. También puedes elegir otra pestaña: si sus pantallas están conectadas, el entorno se abre solo en ellas y las demás no se tocan.
 - **Reparto a mano.** El mapa dibuja cada pantalla con sus escritorios. Las apps se arrastran de un escritorio a otro; un clic en una ajusta su posición, las páginas y el perfil del navegador o la carpeta del Finder; el «+» de cada escritorio añade una app.
 - **Los escritorios justos.** Cada entorno recuerda cuántos escritorios tiene cada pantalla. Al abrirlo, la app crea los que faltan y cierra los que sobran. En el mapa se cambian con el «−» y el «+» que salen al pasar el ratón por una pantalla.
-- **No cierra ventanas.** Lo que ya está abierto se recoloca. Lo que no es del entorno sigue abierto; solo cambia de escritorio si el suyo sobra.
+- **Un entorno no cambia solo.** Es lo que grabaste. Puedes abrir después más apps y más escritorios: el entorno sigue igual, y «Abrir» vuelve a él desde cualquier estado. Solo cambia cuando pulsas «Grabar entorno», lo grabas como entorno nuevo o lo editas en el mapa.
+- **Cierra las apps que no son del entorno.** Un entorno recuerda qué apps estaban abiertas al grabarlo, tengan ventana o no. Al abrirlo, la app pide a las demás que se cierren, como hace el Dock: la que tenga cambios sin guardar pregunta antes, y la app no la fuerza. Nunca cierra el Finder, ni las apps de la barra de menús, ni las que tienen ventanas en una pantalla que la pestaña no usa.
+- **No cierra ventanas sueltas.** Una ventana de más de una app del entorno sigue abierta; solo cambia de escritorio si el suyo sobra.
 
 Mientras coloca las ventanas, la app usa el ratón y el teclado unos segundos: no los toques. **Esc** lo para, y también cerrar su ventana.
 
@@ -87,7 +89,9 @@ La app busca una versión nueva al abrirse y una vez al día, te la enseña y, s
 
 - macOS permite 16 escritorios por pantalla. Si la app no consigue crear uno, su ventana va al último y lo avisa.
 - Cerrar un escritorio no cierra sus ventanas: macOS las pasa a otro de la misma pantalla.
-- Los entornos grabados antes de la 0.2.0 no guardan el número de escritorios: la app crea los que falten, pero no cierra ninguno hasta que pulses «Grabar entorno».
+- Los entornos grabados antes de la 0.4.0 no saben qué apps tenían abiertas: la app no cierra ninguna hasta que pulses «Grabar entorno», y lo avisa.
+- Los entornos grabados antes de la 0.2.0 no guardaban el número de escritorios: se quedan con los que tenía su pestaña de pantallas.
+- Una app que se cierra sin preguntar pierde lo que no guarde por su cuenta. Si una app sigue abierta al terminar, Entornos la trae delante y la enseña en su aviso, con su icono y un botón para ir a ella: suele estar preguntando si guardas.
 - No guarda ventanas a pantalla completa ni ventanas privadas del navegador.
 - Safari, Firefox y Arc se colocan, pero no se reabren sus pestañas.
 - Los entornos grabados antes de la 0.3.0 no guardan la escena de OBS ni la conversación de Claude: pulsa «Grabar entorno» otra vez.
