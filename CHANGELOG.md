@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## 0.4.5 — 2026-12-27
+
+- Menús más limpios: sin iconos y con todo el texto alineado a la izquierda. El menú Entornos dice qué versión tienes, y la búsqueda automática se activa y se desactiva ahí, sin marca.
+
 ## 0.4.4 — 2026-12-27
 
 - La ventana sigue el modo claro u oscuro del Mac y cambia con él al momento. En claro se ve igual que antes.
