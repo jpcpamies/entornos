@@ -168,6 +168,11 @@ struct MainView: View {
                 .buttonStyle(.plain).unmarked().help("Nueva configuración a partir de esta")
             Spacer()
             Text(caption).font(.system(size: 13)).foregroundStyle(Style.faint).lineLimit(1)
+            Button { Arrangement.show() } label: {
+                HStack(spacing: 6) { Image(systemName: "display.2").font(.system(size: 11)); Text("Recolocar pantallas") }
+            }
+            .buttonStyle(Pill(small: true)).unmarked().fixedSize().padding(.leading, 6)
+            .help("Abre los ajustes de pantalla del Mac, donde se recolocan")
         }
     }
 

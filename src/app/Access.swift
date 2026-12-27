@@ -57,13 +57,15 @@ final class AccessGuide {
     }
 
     /// The window of System Settings in view, y down. Its position needs no permission.
-    private static func settingsWindow() -> CGRect? {
+    private static func settingsWindow() -> CGRect? { settingsWindows().max { $0.width * $0.height < $1.width * $1.height } }
+
+    /// The windows of System Settings in view: its own and, when there is one, the panel over it.
+    static func settingsWindows() -> [CGRect] {
         guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: settings).first?.processIdentifier,
-              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
         return list.filter { $0[kCGWindowOwnerPID as String] as? pid_t == pid && $0[kCGWindowLayer as String] as? Int == 0 }
             .compactMap { ($0[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } }
             .filter { $0.width > 300 && $0.height > 200 }
-            .max { $0.width * $0.height < $1.width * $1.height }
     }
 }
 

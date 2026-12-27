@@ -8,6 +8,7 @@
 //   Entornos --plan "Name"        what opening an environment would do, without doing it.
 //   Entornos --open "Name"        opens it from the terminal. Both take --setup "Name"; otherwise, the detected one.
 //                                 With ENTORNOS_TRACE set, it ends with where the time went.
+//   Entornos --arrange            opens the panel of System Settings where the displays are moved.
 //   Entornos --snapshot out.png   draws the window with made-up data (add --waiting for the notice of apps still open,
 //                                 or --real for the saved data; never for docs;
 //                                 --access-guide for the permission helper).
@@ -267,6 +268,11 @@ func runHelper(_ a: [String]) -> Bool {
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         print(String(decoding: try! e.encode(r.layout), as: UTF8.self)); r.problems.forEach { print("!", $0) }
         exit(0)
+    }
+    if a.contains("--arrange") {
+        let start = Date()
+        Arrangement.show { print($0 ? "arrangement" : "only Displays", String(format: "%.1fs", Date().timeIntervalSince(start))); exit(0) }
+        return true
     }
     guard let name = value("--open") ?? value("--plan") else { return false }
     let state = AppState(), dry = a.contains("--plan")
