@@ -1,5 +1,13 @@
 # Registro de cambios
 
+## 0.2.0 — 2026-12-27
+
+- «Abrir» deja en cada pantalla el número exacto de escritorios del entorno: crea los que faltan antes de colocar y cierra los que sobran al terminar. Antes, si faltaban, varias ventanas acababan en el mismo.
+- Cerrar un escritorio no cierra ventanas: las que no son del entorno pasan a otro, y la app lo dice.
+- «Grabar así» guarda también cuántos escritorios tiene cada pantalla. En los entornos grabados antes no se cierra ninguno hasta que los grabes otra vez o cambies algo en el mapa.
+- En el mapa, al pasar el ratón por una pantalla, «−» y «+» le quitan o añaden un escritorio.
+- Al proponer un reparto para otras pantallas, cada ventana que cambia de pantalla recibe su propio escritorio.
+
 ## 0.1.2 — 2026-12-26
 
 - Colocar las ventanas es mucho más rápido: la app pasa una sola vez por cada escritorio y ya no espera entre un cambio y el siguiente. En la prueba, recolocar 10 ventanas en cuatro pantallas bajó de 28 s a 10 s.

@@ -30,7 +30,8 @@
 - **Entornos con nombre.** Tantos como quieras: uno para escribir, otro para grabar, otro para reuniones.
 - **Monitores en pestañas.** Cada combinación de pantallas es una pestaña, y la conectada se detecta sola. Un entorno guarda un reparto por pestaña: el de casa con todos los monitores, el del portátil solo. Con una combinación nueva, la app propone un reparto y tú lo corriges. También puedes elegir otra pestaña: si sus pantallas están conectadas, el entorno se abre solo en ellas y las demás no se tocan.
 - **Reparto a mano.** El mapa dibuja cada pantalla con sus escritorios. Las apps se arrastran de un escritorio a otro; un clic en una ajusta su posición, las páginas y el perfil del navegador o la carpeta del Finder; el «+» de cada escritorio añade una app.
-- **No cierra nada.** Lo que ya está abierto se recoloca. Lo que no es del entorno se queda como está.
+- **Los escritorios justos.** Cada entorno recuerda cuántos escritorios tiene cada pantalla. Al abrirlo, la app crea los que faltan y cierra los que sobran. En el mapa se cambian con el «−» y el «+» que salen al pasar el ratón por una pantalla.
+- **No cierra ventanas.** Lo que ya está abierto se recoloca. Lo que no es del entorno sigue abierto; solo cambia de escritorio si el suyo sobra.
 
 Mientras coloca las ventanas, la app usa el ratón y el teclado unos segundos: no los toques. **Esc** lo para, y también cerrar su ventana.
 
@@ -45,7 +46,6 @@ Mientras coloca las ventanas, la app usa el ratón y el teclado unos segundos: n
 ## Requisitos
 
 - macOS 13 Ventura o posterior, en Mac con Apple silicon o Intel. Probada solo en macOS 26.
-- Los escritorios tienen que existir: la app no los crea. Se añaden en Mission Control.
 - En **Ajustes del Sistema › Escritorio y Dock › Mission Control**, activado «Las pantallas tienen Spaces separados». Viene activado de serie.
 - En **Ajustes del Sistema › Teclado › Funciones rápidas de teclado › Mission Control**, activadas «Moverse un espacio a la izquierda» y «a la derecha». Vienen activadas de serie.
 - En **Ajustes del Sistema › Escritorio y Dock › Mission Control**, desactivado «Reordenar Spaces automáticamente según el uso más reciente». Si no, los escritorios cambian de orden.
@@ -83,7 +83,9 @@ La app busca una versión nueva al abrirse y una vez al día, te la enseña y, s
 
 ## Límites
 
-- Si una pantalla tiene menos escritorios de los guardados, la ventana va al último y la app avisa.
+- macOS permite 16 escritorios por pantalla. Si la app no consigue crear uno, su ventana va al último y lo avisa.
+- Cerrar un escritorio no cierra sus ventanas: macOS las pasa a otro de la misma pantalla.
+- Los entornos grabados antes de la 0.2.0 no guardan el número de escritorios: la app crea los que falten, pero no cierra ninguno hasta que pulses «Grabar así».
 - No guarda ventanas a pantalla completa ni ventanas privadas del navegador.
 - Safari, Firefox y Arc se colocan, pero no se reabren sus pestañas.
 - Si una app tarda mucho en abrir su ventana, puede quedar sin colocar: vuelve a pulsar «Abrir».
@@ -92,9 +94,10 @@ La app busca una versión nueva al abrirse y una vez al día, te la enseña y, s
 
 ## Cómo coloca las ventanas
 
-macOS no ofrece una forma oficial de mover ventanas entre escritorios. Comprobado en macOS 26.6 el 2026-12-26:
+macOS no ofrece una forma oficial de mover ventanas entre escritorios. Comprobado en macOS 26.6 el 2026-12-26 y el 2026-12-27:
 
 - Una app no puede enviar a otro escritorio las ventanas de otra: la llamada interna del sistema se ignora sin dar error.
+- Tampoco hay una llamada para crear o cerrar escritorios: la app abre Mission Control un momento y pulsa sus propios botones mediante Accesibilidad.
 - El escritorio se cambia con la función rápida del sistema (⌃← y ⌃→), con el puntero en esa pantalla.
 - Una app solo entrega una ventana mientras su escritorio está a la vista, pero una ventana ya tomada se puede mover desde donde esté, y cae en el escritorio a la vista de la pantalla a la que va. Por eso la app pasa una vez por cada escritorio para tomar sus ventanas y otra para recibir las que van a él.
 - Una ventana viaja con su pantalla. Para cambiarla de escritorio dentro de una pantalla, la app la lleva a otra, cambia el escritorio y la trae de vuelta. Con una sola pantalla, la agarra por la barra de título mientras cambia el escritorio.
@@ -134,6 +137,7 @@ Con la variable `ENTORNOS_DATA` usan otra carpeta de datos.
 
 - `src/app/`: la app, en Swift y SwiftUI, compilada con `swiftc`.
   - `Screens.swift` y `WindowServer.swift`: pantallas, escritorios y ventanas.
+  - `Desktops.swift`: crear y cerrar escritorios.
   - `Model.swift`: lo que se guarda, la detección de la pestaña y el reparto en otros monitores.
   - `Contents.swift`: pestañas y perfiles del navegador, carpetas del Finder.
   - `Engine.swift`: leer lo abierto y colocar cada ventana.
