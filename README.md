@@ -24,7 +24,7 @@
 ## Qué hace
 
 1. Deja tus apps como las quieres: cada ventana en su pantalla y en su escritorio.
-2. Abre Entornos y crea un entorno con lo que tienes abierto. Si luego cambias algo, **Grabar así** lo actualiza.
+2. Abre Entornos y crea un entorno con lo que tienes abierto. Si luego cambias algo, **Grabar entorno** lo actualiza.
 3. Otro día, abre Entornos, elige el entorno y pulsa **Abrir**. La app abre lo que falte y lleva cada ventana a su sitio.
 
 - **Entornos con nombre.** Tantos como quieras: uno para escribir, otro para grabar, otro para reuniones.
@@ -41,6 +41,8 @@ Mientras coloca las ventanas, la app usa el ratón y el teclado unos segundos: n
 |---|---|
 | Chrome, Brave y Edge | Las pestañas de cada ventana y su perfil |
 | Finder | La carpeta de cada ventana |
+| OBS | La escena marcada |
+| Claude | La conversación o la sesión abierta |
 | Las demás | La ventana, con su pantalla, escritorio y posición. El contenido lo decide la propia app |
 
 ## Requisitos
@@ -85,9 +87,12 @@ La app busca una versión nueva al abrirse y una vez al día, te la enseña y, s
 
 - macOS permite 16 escritorios por pantalla. Si la app no consigue crear uno, su ventana va al último y lo avisa.
 - Cerrar un escritorio no cierra sus ventanas: macOS las pasa a otro de la misma pantalla.
-- Los entornos grabados antes de la 0.2.0 no guardan el número de escritorios: la app crea los que falten, pero no cierra ninguno hasta que pulses «Grabar así».
+- Los entornos grabados antes de la 0.2.0 no guardan el número de escritorios: la app crea los que falten, pero no cierra ninguno hasta que pulses «Grabar entorno».
 - No guarda ventanas a pantalla completa ni ventanas privadas del navegador.
 - Safari, Firefox y Arc se colocan, pero no se reabren sus pestañas.
+- Los entornos grabados antes de la 0.3.0 no guardan la escena de OBS ni la conversación de Claude: pulsa «Grabar entorno» otra vez.
+- La escena de OBS no se cambia mientras graba, emite o usa la cámara virtual. La colección de escenas y el perfil tampoco: los decide OBS.
+- Con varias ventanas de Claude, se colocan todas, pero la app no elige la conversación de cada una.
 - Si una app tarda mucho en abrir su ventana, puede quedar sin colocar: vuelve a pulsar «Abrir».
 - Con varios perfiles en el navegador, la primera vez la app pasa un momento por los escritorios de sus ventanas para saber de qué perfil es cada una. Después lo recuerda.
 - Sin el permiso de Automatización de un navegador o del Finder, sus ventanas no se tocan y la app lo avisa.
@@ -97,6 +102,8 @@ La app busca una versión nueva al abrirse y una vez al día, te la enseña y, s
 macOS no ofrece una forma oficial de mover ventanas entre escritorios. Comprobado en macOS 26.6 el 2026-12-26 y el 2026-12-27:
 
 - Una app no puede enviar a otro escritorio las ventanas de otra: la llamada interna del sistema se ignora sin dar error.
+- OBS acepta que otra app pulse una escena por Accesibilidad, pero no la cambia: la app hace un clic de verdad en su lista. Si OBS estaba cerrado, lo abre ya con la escena.
+- Claude se abre en una conversación con sus propios enlaces `claude://`.
 - Tampoco hay una llamada para crear o cerrar escritorios: la app abre Mission Control un momento y pulsa sus propios botones mediante Accesibilidad.
 - El escritorio se cambia con la función rápida del sistema (⌃← y ⌃→), con el puntero en esa pantalla.
 - Una app solo entrega una ventana mientras su escritorio está a la vista, pero una ventana ya tomada se puede mover desde donde esté, y cae en el escritorio a la vista de la pantalla a la que va. Por eso la app pasa una vez por cada escritorio para tomar sus ventanas y otra para recibir las que van a él.
@@ -138,6 +145,7 @@ Con la variable `ENTORNOS_DATA` usan otra carpeta de datos.
 - `src/app/`: la app, en Swift y SwiftUI, compilada con `swiftc`.
   - `Screens.swift` y `WindowServer.swift`: pantallas, escritorios y ventanas.
   - `Desktops.swift`: crear y cerrar escritorios.
+  - `Inside.swift`: la escena de OBS y la conversación de Claude.
   - `Model.swift`: lo que se guarda, la detección de la pestaña y el reparto en otros monitores.
   - `Contents.swift`: pestañas y perfiles del navegador, carpetas del Finder.
   - `Engine.swift`: leer lo abierto y colocar cada ventana.

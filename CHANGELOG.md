@@ -1,5 +1,13 @@
 # Registro de cambios
 
+## 0.3.0 — 2026-12-27
+
+- OBS vuelve a la escena que tenía marcada al grabar el entorno. Si está grabando, emitiendo o con la cámara virtual en marcha, la app no la toca y lo avisa.
+- Claude vuelve a la conversación que tenía abierta al grabar el entorno.
+- Las ventanas ocultas que algunas apps tienen por dentro ya no se graban: Claude salía tres veces con una sola ventana abierta.
+- El botón «Grabar así» se llama ahora «Grabar entorno».
+- Los tres pasos de ayuda solo salen al pulsar «Cómo funciona».
+
 ## 0.2.0 — 2026-12-27
 
 - «Abrir» deja en cada pantalla el número exacto de escritorios del entorno: crea los que faltan antes de colocar y cierra los que sobran al terminar. Antes, si faltaban, varias ventanas acababan en el mismo.
