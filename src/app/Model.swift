@@ -81,6 +81,9 @@ struct WindowSpec: Codable, Identifiable, Equatable {
 struct Layout: Codable, Equatable {
     var windows: [WindowSpec] = []
     var visible: [String: Int] = [:]   // slot → desktop left in view at the end
+    var desktops: [String: Int]?       // slot → how many desktops it has; nil in what was saved before 0.2
+
+    func highest(_ slot: String) -> Int { windows.filter { $0.slot == slot }.map(\.desktop).max() ?? 0 }
 }
 
 struct WorkEnvironment: Codable, Identifiable, Equatable {
@@ -102,7 +105,8 @@ struct Library: Codable {
         l.setups.removeAll { $0.slots.isEmpty }
         for i in l.environments.indices {
             for key in l.environments[i].layouts.keys {
-                for j in l.environments[i].layouts[key]!.windows.indices { l.environments[i].layouts[key]!.windows[j].desktop = max(1, l.environments[i].layouts[key]!.windows[j].desktop) }
+                l.environments[i].layouts[key]!.desktops = l.environments[i].layouts[key]!.desktops?.mapValues { min(Desktops.most, max(1, $0)) }
+                for j in l.environments[i].layouts[key]!.windows.indices { l.environments[i].layouts[key]!.windows[j].desktop = min(Desktops.most, max(1, l.environments[i].layouts[key]!.windows[j].desktop)) }
             }
         }
         return l
@@ -155,15 +159,18 @@ enum Matcher {
 
 enum Planner {
     /// Same windows on other monitors. What still has its display stays; the main display's windows go to the
-    /// new main one; the rest fill empty desktops, biggest display first, and then share the emptiest ones.
+    /// new main one; the rest fill empty desktops, biggest display first, and then get new ones: windows are
+    /// never piled up, since opening the layout adds the desktops it needs.
     static func adapt(_ layout: Layout, from old: [Slot], to new: [Slot]) -> Layout {
         guard !new.isEmpty else { return Layout() }
         var out = Layout(windows: [], visible: layout.visible.filter { v in new.contains { $0.id == v.key } })
         var load: [String: Int] = [:]
+        var count = Dictionary(new.map { ($0.id, layout.desktops?[$0.id] ?? $0.desktops) }, uniquingKeysWith: { a, _ in a })
         func key(_ s: String, _ d: Int) -> String { "\(s)#\(d)" }
         func put(_ w: WindowSpec, _ slot: Slot, _ desktop: Int, keepPlace: Bool) {
             var w = w
-            w.slot = slot.id; w.desktop = min(max(1, desktop), slot.desktops)
+            w.slot = slot.id; w.desktop = min(max(1, desktop), Desktops.most)
+            count[slot.id] = max(count[slot.id] ?? 1, w.desktop)
             if !keepPlace { w.place = Place(.fill) }
             load[key(w.slot, w.desktop), default: 0] += 1
             out.windows.append(w)
@@ -171,19 +178,23 @@ enum Planner {
         let mainBefore = old.first(where: \.isMain), mainNow = new.first(where: \.isMain) ?? new[0]
         let mainMoved = mainBefore.map { m in !new.contains { $0.id == m.id } } ?? false
         var pending: [WindowSpec] = []
-        for w in layout.windows {
-            if let s = new.first(where: { $0.id == w.slot }) { put(w, s, w.desktop, keepPlace: true) }
-            else if mainMoved, w.slot == mainBefore?.id { put(w, mainNow, w.desktop, keepPlace: w.place.kind != .exact) }
+        for w in layout.windows { if let s = new.first(where: { $0.id == w.slot }) { put(w, s, w.desktop, keepPlace: true) } }
+        let kept = load     // a desktop that already has windows is not for the ones that come from another display
+        for w in layout.windows where !new.contains(where: { $0.id == w.slot }) {
+            if mainMoved, w.slot == mainBefore?.id, kept[key(mainNow.id, w.desktop)] == nil { put(w, mainNow, w.desktop, keepPlace: w.place.kind != .exact) }
             else { pending.append(w) }
         }
         let bySize = new.sorted { $0.w * $0.h > $1.w * $1.h }
         for w in pending.sorted(by: { ($0.slot, $0.desktop) < ($1.slot, $1.desktop) }) {
-            let all = bySize.flatMap { s in (1...max(1, s.desktops)).map { (s, $0) } }
+            let all = bySize.flatMap { s in (1...max(1, count[s.id] ?? 1)).map { (s, $0) } }
             if let (s, d) = all.first(where: { load[key($0.0.id, $0.1), default: 0] == 0 }) { put(w, s, d, keepPlace: false); continue }
+            let fewest = bySize.map { count[$0.id] ?? 1 }.min() ?? 1
+            if fewest < Desktops.most, let s = bySize.first(where: { count[$0.id] == fewest }) { put(w, s, fewest + 1, keepPlace: false); continue }
             let least = all.map { load[key($0.0.id, $0.1), default: 0] }.min() ?? 0
             let (s, d) = all.last { load[key($0.0.id, $0.1), default: 0] == least }!
             put(w, s, d, keepPlace: false)
         }
+        if layout.desktops != nil { out.desktops = count }
         return out
     }
 }

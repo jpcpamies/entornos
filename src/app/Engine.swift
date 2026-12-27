@@ -11,7 +11,20 @@ final class Stopwatch {
     }
 }
 
-struct Outcome { var placed: [String] = []; var problems: [String] = []; var cancelled = false }
+struct Outcome { var placed: [String] = []; var problems: [String] = []; var cancelled = false
+    var added = 0, closed = 0           // desktops
+    var displaced = 0                   // windows that were on the desktops closed
+
+    /// What happened to the desktops, for the notice; empty when nothing did.
+    var aboutDesktops: String {
+        func desktops(_ n: Int) -> String { "\(n) \(n == 1 ? "escritorio" : "escritorios")" }
+        let did = [added > 0 ? "creado \(desktops(added))" : nil, closed > 0 ? "cerrado \(desktops(closed))" : nil].compactMap { $0 }
+        guard !did.isEmpty else { return "" }
+        let moved = displaced == 0 ? "" : displaced == 1 ? " Una ventana que no es del entorno ha pasado a otro escritorio."
+            : " \(displaced) ventanas que no son del entorno han pasado a otro escritorio."
+        return " He \(did.joined(separator: " y "))." + moved
+    }
+}
 
 enum Engine {
     static var watch: Stopwatch?
@@ -56,6 +69,7 @@ enum Engine {
         }
         layout.windows.sort { ($0.slot, $0.desktop, $0.appName) < ($1.slot, $1.desktop, $1.appName) }
         for s in spaces.values where s.isCurrent && s.isDesktop { if let slot = slotOf[s.display] { layout.visible[slot] = s.desktop } }
+        layout.desktops = Dictionary(spaces.values.filter(\.isDesktop).compactMap { s in slotOf[s.display].map { ($0, 1) } }, uniquingKeysWith: +)
         return (layout, problems, outside)
     }
 
@@ -142,14 +156,52 @@ enum Engine {
             }
             for (spec, win) in found { chosen[spec] = win }
         }
+        // How many desktops each display needs, against the ones it has.
+        func desktops(_ slot: String) -> [Space] { match.screens[slot].map { s in WindowServer.spaces().filter { $0.display == s.id && $0.isDesktop } } ?? [] }
+        func need(_ slot: String) -> (add: Int, close: Int) {
+            Desktops.plan(configured: layout.desktops?[slot], highestUsed: layout.highest(slot), now: desktops(slot).count)
+        }
         if dryRun {
+            for (slot, s) in match.screens.sorted(by: { $0.key < $1.key }) {
+                let n = need(slot)
+                if n.add > 0 { report("\(s.name): crear \(n.add) \(n.add == 1 ? "escritorio" : "escritorios")") }
+                if n.close > 0 { report("\(s.name): cerrar \(n.close) \(n.close == 1 ? "escritorio" : "escritorios")") }
+            }
             for s in layout.windows {
                 let w = chosen[s.id]
-                let there = w.map { inPlace($0.id, target(s, match, inset)) } ?? false
+                let goal = target(s, match, inset).flatMap { $0.space.desktop == s.desktop ? $0 : nil }
+                let there = w.map { inPlace($0.id, goal) } ?? false
                 let what = blocked.contains(s.bundleID) ? "sin permiso para leerla" : w == nil ? "abrir" : there ? "ya está" : "mover"
                 report("\(s.appName) → \(match.screens[s.slot]?.name ?? "?") \(s.desktop): \(what)")
             }
             return outcome
+        }
+        // The desktops that are missing come first, so that every window has where to go.
+        let add = Dictionary(uniqueKeysWithValues: match.screens.map { ($0.value.id, need($0.key).add) }).filter { $0.value > 0 }
+        if !add.isEmpty, !cancelled() {
+            report("Creando escritorios…")
+            let before = WindowServer.spaces().count
+            let all = timed("add desktops", { Desktops.add(add) })
+            outcome.added = max(0, WindowServer.spaces().count - before)
+            if !all { outcome.problems.append("No he podido crear todos los escritorios que faltaban") }
+        }
+        // Desktops beyond the ones the layout has are closed at the end, when its windows are already in place.
+        func closeSpare() {
+            var spare: Set<Int> = []
+            for slot in match.screens.keys {
+                let n = need(slot).close, list = desktops(slot)
+                guard n > 0, n < list.count else { continue }
+                let going = list.suffix(n)
+                if going.contains(where: \.isCurrent), !WindowServer.show(list[list.count - n - 1].id) { continue }
+                spare.formUnion(going.map(\.id))
+            }
+            guard !spare.isEmpty, !cancelled() else { return }
+            report("Cerrando escritorios que sobran…")
+            let guests = WindowServer.windows().filter { spare.contains($0.space) }.count
+            let all = timed("close desktops", { Desktops.close(spare) })
+            outcome.closed = spare.subtracting(WindowServer.spaces().map(\.id)).count
+            if outcome.closed > 0 { outcome.displaced = guests }
+            if !all { outcome.problems.append("No he podido cerrar todos los escritorios que sobraban") }
         }
         // Closed apps start all at once; then each one gets its windows.
         func installed(_ bundle: String) -> Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) != nil }
@@ -191,6 +243,7 @@ enum Engine {
                       let s = WindowServer.spaces().first(where: { $0.display == id && $0.desktop == desktop && $0.isDesktop }) else { continue }
                 _ = timed("back to the desktops in view", { WindowServer.show(s.id) })
             }
+            closeSpare()
         }
         if let pointer { CGWarpMouseCursorPosition(pointer) }
         return outcome

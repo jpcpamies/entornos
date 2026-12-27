@@ -197,11 +197,13 @@ enum WindowServer {
         return false
     }
 
-    static func bounds(of display: String) -> CGRect? {
+    static func bounds(of display: String) -> CGRect? { displayID(of: display).map(CGDisplayBounds) }
+
+    static func displayID(of display: String) -> CGDirectDisplayID? {
         var ids = [CGDirectDisplayID](repeating: 0, count: 16), n: UInt32 = 0
         CGGetActiveDisplayList(16, &ids, &n)
         return ids.prefix(Int(n)).first {
             CGDisplayCreateUUIDFromDisplayID($0).map { CFUUIDCreateString(nil, $0.takeRetainedValue()) as String == display } ?? false
-        }.map(CGDisplayBounds)
+        }
     }
 }
