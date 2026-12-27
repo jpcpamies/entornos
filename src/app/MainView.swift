@@ -7,6 +7,9 @@ struct MainView: View {
     @State private var asking: Question?
     @State private var text = ""
 
+    /// The drawing of the icon, without its plate.
+    private static let logo = Bundle.main.url(forResource: "logo", withExtension: "png").flatMap { NSImage(contentsOf: $0) }
+
     enum Question: Identifiable {
         case newCaptured, newEmpty, renameEnvironment(String), renameSetup(String), deleteEnvironment(String), deleteSetup(String)
         var id: String { String(describing: self) }
@@ -119,7 +122,11 @@ struct MainView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Entornos").font(.system(size: 17, weight: .semibold)).tracking(-0.2).frame(height: 28)
+            HStack(spacing: 9) {
+                if let logo = MainView.logo { Image(nsImage: logo).resizable().interpolation(.high).scaledToFit().frame(height: 24).accessibilityHidden(true) }
+                Text("Entornos").font(.system(size: 17, weight: .semibold)).tracking(-0.2)
+            }
+            .frame(height: 28)
                 .padding(EdgeInsets(top: 0, leading: 10, bottom: 14, trailing: 10))
             // Many environments scroll instead of making the window taller than the display.
             ScrollView(.vertical, showsIndicators: false) {

@@ -19,6 +19,8 @@ cp "$SPARKLE/LICENSE" "$APP/Contents/Resources/Sparkle-LICENSE.txt"
 
 # Icon: drawn in src/icon.svg (full square); AppIcon.icns is its export on the macOS grid.
 cp src/AppIcon.icns "$APP/Contents/Resources/"
+# The same drawing without its plate, for the sidebar: logo.png is the export of src/logo.svg.
+cp src/logo.png "$APP/Contents/Resources/"
 
 # Sign with the local self-signed identity (login keychain) so the signature's designated requirement stays the
 # same across rebuilds, and macOS keeps the Accessibility permission. Falls back to ad hoc.
