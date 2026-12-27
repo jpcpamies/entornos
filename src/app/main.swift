@@ -102,7 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleAutomaticUpdates) {
-            item.state = updater?.updater.automaticallyChecksForUpdates == true ? .on : .off
+            // The title says what the click does: a check mark would indent the whole menu.
+            item.title = updater?.updater.automaticallyChecksForUpdates == true ? "Desactivar búsqueda automática" : "Activar búsqueda automática"
             return updater != nil
         }
         if item.action == #selector(checkForUpdates) { return updater != nil }
@@ -215,8 +216,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private func buildMenu() {
         let app = NSMenu()
         app.addItem(withTitle: "Acerca de Entornos", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(withTitle: "Versión \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")", action: nil, keyEquivalent: "")
         app.addItem(withTitle: "Buscar actualizaciones…", action: #selector(checkForUpdates), keyEquivalent: "")
-        app.addItem(withTitle: "Buscar actualizaciones automáticamente", action: #selector(toggleAutomaticUpdates), keyEquivalent: "")
+        app.addItem(withTitle: "Desactivar búsqueda automática", action: #selector(toggleAutomaticUpdates), keyEquivalent: "")
         app.addItem(.separator())
         app.addItem(withTitle: "Minimizar", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         app.addItem(withTitle: "Cerrar ventana", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
@@ -290,6 +292,8 @@ func runHelper(_ a: [String]) -> Bool {
 }
 
 setvbuf(stdout, nil, _IOLBF, 0)
+// macOS 26 puts icons on some menu items by itself and indents the rest: menus are text only.
+UserDefaults.standard.register(defaults: ["NSMenuEnableActionImages": false])
 let app = NSApplication.shared
 if runHelper(CommandLine.arguments) {
     RunLoop.main.run()
