@@ -43,7 +43,7 @@ check(less.visible == ["BIG": 2], "a display that is gone leaves no desktop to s
 let office2 = Planner.adapt(layout, from: full.slots, to: work.slots)
 check(office2.windows.count == 8 && at(office2, "e") == "any-12", "at work the main window goes to the main monitor")
 check(Set(office2.windows.map { "\($0.slot)#\($0.desktop)" }).count == 8, "with fewer desktops than windows, new desktops instead of piles")
-check(office2.desktops == nil, "a layout with no recorded desktops does not make them up")
+check(office2.desktops != nil && office2.windows.allSatisfy { $0.desktop <= office2.desktops![$0.slot] ?? 0 }, "every display gets the desktops its windows need")
 var counted = layout; counted.desktops = ["BIG": 3, "SIDE": 4, "builtin": 3, "ipad": 2]
 let onePad = [big, mac].map(Slot.init) + [Slot(screen("PAD", .ipad, 1194, 834, desktops: 1))]
 let less2 = Planner.adapt(counted, from: full.slots, to: onePad)
@@ -71,7 +71,31 @@ check(Desktops.plan(configured: 1, highestUsed: 3, now: 4) == (0, 1), "a desktop
 check(Desktops.plan(configured: 40, highestUsed: 1, now: 3) == (13, 0), "never more than macOS allows")
 let before02 = #"{"version":1,"setups":[],"environments":[{"id":"e","name":"x","layouts":{"s":{"windows":[],"visible":{"a":2}}}}]}"#
 let old02 = Disk.read(Data(before02.utf8)) { _ in false }
-check(old02.problem == nil && old02.library.environments.first?.layouts["s"]?.desktops == nil && old02.library.environments.first?.layouts["s"]?.visible == ["a": 2], "a file saved before desktops were counted still reads")
+check(old02.problem == nil && old02.library.environments.first?.layouts["s"]?.desktops == ["a": 2] && old02.library.environments.first?.layouts["s"]?.visible == ["a": 2], "a file saved before desktops were counted still reads")
+
+// An environment is what was recorded: the desktops and apps that are open now never change it.
+func saved(_ l: Layout, tab: Setup) -> Layout {
+    let data = try! JSONEncoder().encode(Library(setups: [tab], environments: [WorkEnvironment(name: "x", layouts: [tab.id: l])]))
+    return Disk.read(data) { _ in false }.library.environments[0].layouts[tab.id]!
+}
+let old = saved(layout, tab: full)
+check(old.desktops == ["BIG": 3, "SIDE": 4, "builtin": 3, "ipad": 2], "an old recording gets the desktops its tab was saved with")
+check(saved(old, tab: full) == old && old.windows == layout.windows && old.apps == nil, "and nothing else in it changes, however often it is read")
+var grown = full; for i in grown.slots.indices { grown.slots[i].desktops = 9 }
+check(saved(counted, tab: grown).desktops == counted.desktops, "a recording with its desktops keeps them, whatever the tab says")
+check(counted.count("BIG") == 3 && counted.count("SIDE") == 4 && Layout(windows: [w("a", "X", 5)]).count("X") == 5 && Layout().count("X") == 1, "the desktops of a display come from the layout alone")
+for now in [1, 3, 4, 9] { let p = Desktops.plan(configured: counted.count("BIG"), highestUsed: counted.highest("BIG"), now: now); check(now + p.add - p.close == 3, "from \(now) desktops open, opening leaves the 3 recorded") }
+var withApps = counted; withApps.apps = ["z", "a"]
+check(counted.recorded("BIG") == 3 && counted.recorded("OTHER") == nil && layout.recorded("BIG") == nil, "a display with no desktops recorded has no number to go back to")
+var partial = counted; partial.desktops?["ipad"] = nil
+check(saved(partial, tab: full).desktops == counted.desktops, "a display that was not connected when recording gets the desktops of its tab")
+check(Planner.adapt(Layout(windows: [w("a", "BIG", 1)], desktops: ["BIG": 1]), from: full.slots, to: work.slots).desktops == ["any-1": 3, "builtin": 3], "a display the layout does not know starts with the desktops of its slot")
+check(Layout().keeps == nil && layout.keeps == nil, "a layout that does not know its apps closes none")
+check(withApps.keeps == ["a", "b", "c", "d", "e", "f", "g", "h", "z"], "the apps of a layout are the ones recorded and the ones with windows")
+check(Engine.isStranger("other", keeping: withApps.keeps!) && !Engine.isStranger("z", keeping: withApps.keeps!) && !Engine.isStranger("a", keeping: withApps.keeps!), "only an app that is not in the layout is closed")
+check(!Engine.isStranger(Contents.finder, keeping: []) && !Engine.isStranger("com.jordipamies.entornos", keeping: []), "never the Finder, nor this app")
+check(Planner.adapt(withApps, from: full.slots, to: noSide.slots).apps == ["z", "a"] && Planner.adapt(layout, from: full.slots, to: noSide.slots).apps == nil, "on other monitors the apps are the same")
+check(String(decoding: try! JSONEncoder().encode(withApps), as: UTF8.self).contains("\"apps\""), "the apps are saved with the layout")
 check(Planner.adapt(layout, from: full.slots, to: full.slots).windows.count == 8, "same monitors, same windows")
 
 let area = CGRect(x: -3114, y: 0, width: 1920, height: 1080)
