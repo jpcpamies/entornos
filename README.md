@@ -123,7 +123,7 @@ Hace falta macOS 13 o posterior y las herramientas de línea de comandos de Xcod
 scripts/build.sh
 ```
 
-Compila `src/app/`, genera el icono con `src/icon.swift`, firma e instala en `/Applications/Entornos.app`. Con `--no-install` solo compila.
+Compila `src/app/`, firma e instala en `/Applications/Entornos.app`. Con `--no-install` solo compila.
 
 ```bash
 scripts/test.sh
@@ -157,7 +157,7 @@ Con la variable `ENTORNOS_DATA` usan otra carpeta de datos.
   - `Engine.swift`: leer lo abierto y colocar cada ventana.
   - `Access.swift`: el ayudante para dar el permiso de Accesibilidad.
   - `AppState.swift`, `MainView.swift`, `MapView.swift` y `main.swift`: la ventana y los menús.
-- `src/icon.swift`: dibuja el icono.
+- `src/icon.svg`: dibujo del icono; `src/AppIcon.icns` es el que lleva la app.
 - `src/dmg-background.swift` y `src/dmg-guide.html`: fondo y guía de la imagen de disco.
 - `scripts/`: compilar, probar y publicar.
 - `tests/`: las comprobaciones de la lógica.

@@ -17,13 +17,8 @@ mkdir "$APP/Contents/Frameworks"
 ditto "$SPARKLE/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 cp "$SPARKLE/LICENSE" "$APP/Contents/Resources/Sparkle-LICENSE.txt"
 
-# Icon (the family style: white tile, lilac→blue shape, glass details; see icon.swift)
-TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
-mkdir "$TMP/AppIcon.iconset"
-swiftc -swift-version 5 src/icon.swift -o "$TMP/icon"
-"$TMP/icon" "$TMP/AppIcon.iconset"
-iconutil -c icns "$TMP/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
+# Icon: drawn in src/icon.svg (full square); AppIcon.icns is its export on the macOS grid.
+cp src/AppIcon.icns "$APP/Contents/Resources/"
 
 # Sign with the local self-signed identity (login keychain) so the signature's designated requirement stays the
 # same across rebuilds, and macOS keeps the Accessibility permission. Falls back to ad hoc.
